@@ -6,8 +6,8 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
 
 class AnalyticsService {
   // KPIs for the last 7 days vs the 7 before, plus needs-attention lists
-  async getOverview() {
-    return await api.get(`${API_ENDPOINTS.ANALYTICS.OVERVIEW}?tz=${encodeURIComponent(timeZone())}`);
+  async getOverview(days = 7) {
+    return await api.get(`${API_ENDPOINTS.ANALYTICS.OVERVIEW}?tz=${encodeURIComponent(timeZone())}&days=${days}`);
   }
 
   // Full report for a date range, compared with the period before it

@@ -178,4 +178,7 @@ messageSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 // 2. Fetching only NOT deleted messages (for standard UI view)
 messageSchema.index({ userId: 1, isDeleted: 1 });
 
+// 3. Dashboard and analytics: all of a shop's messages in a date range
+messageSchema.index({ userId: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Message", messageSchema);

@@ -1,6 +1,6 @@
-import React from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { ChevronsLeft, ChevronsUpDown, CreditCard, LogOut, Settings, ShieldCheck } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { ChevronDown, ChevronsLeft, ChevronsUpDown, CreditCard, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { LogoMark } from "../components/Logo";
 import {
@@ -13,7 +13,7 @@ import {
   DropdownSeparator,
   Tooltip,
 } from "../components/ui";
-import { NAV_GROUPS, BILLING_GROUP } from "./navigation";
+import { NAV_GROUPS, BILLING_GROUP, BILLING_BASE } from "./navigation";
 import { useBilling } from "../features/billing/BillingContext";
 
 const PLAN_NAMES = { starter: "Starter", business: "Business", premium: "Premium", "one-time": "Lifetime" };
@@ -160,19 +160,69 @@ function useNavGroups() {
   return [...NAV_GROUPS.slice(0, 3), billingGroup, ...NAV_GROUPS.slice(3)].filter((group) => group.items.length);
 }
 
+const BILLING_OPEN_KEY = "sidebar-billing-open";
+
+// The EMI & Billing group is long: it folds away unless you're on a billing
+// page or opened it yourself, so the rest of the menu stays in view
+function useBillingGroupOpen() {
+  const { pathname } = useLocation();
+  const onBilling = pathname.startsWith(BILLING_BASE);
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(BILLING_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  // Landing on a billing page opens the group
+  useEffect(() => {
+    if (onBilling) setOpen(true);
+  }, [onBilling]);
+
+  const toggle = () =>
+    setOpen((value) => {
+      try {
+        localStorage.setItem(BILLING_OPEN_KEY, value ? "0" : "1");
+      } catch {
+        // storage unavailable: the choice just isn't remembered
+      }
+      return !value;
+    });
+
+  return [open, toggle];
+}
+
 export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onNavigate }) {
   const groups = useNavGroups();
+  const [billingOpen, toggleBilling] = useBillingGroupOpen();
+  // Staff see only the billing group, so it never folds for them
+  const foldable = (group) => group.label === BILLING_GROUP.label && groups.length > 1 && !collapsed;
+
   return (
     <div className="flex h-full flex-col gap-2 p-3">
       <WorkspaceSwitcher collapsed={collapsed} />
 
-      <nav className="mt-2 flex-1 overflow-y-auto scrollbar-none" aria-label="Main">
+      <nav className="mt-2 min-h-0 flex-1 overflow-y-auto scrollbar-none" aria-label="Main">
         {groups.map((group, index) => (
           <div key={group.label || index} className="mb-4">
-            {group.label && !collapsed && (
+            {group.label && !collapsed && !foldable(group) && (
               <p className="mb-1 px-2.5 text-xs font-medium text-fg-muted">{group.label}</p>
             )}
-            <ul className="flex flex-col gap-0.5">
+            {foldable(group) && (
+              <button
+                type="button"
+                onClick={toggleBilling}
+                aria-expanded={billingOpen}
+                aria-controls="nav-billing-group"
+                className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-0.5 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
+              >
+                {group.label}
+                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", !billingOpen && "-rotate-90")} aria-hidden="true" />
+              </button>
+            )}
+            {foldable(group) && !billingOpen ? null : (
+            <ul id={foldable(group) ? "nav-billing-group" : undefined} className="flex flex-col gap-0.5">
               {group.items.map((item) => {
                 const badge = item.badge === "unread" && unreadCount > 0 ? unreadCount : null;
                 return (
@@ -215,6 +265,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onN
                 );
               })}
             </ul>
+            )}
           </div>
         ))}
       </nav>

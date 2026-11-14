@@ -88,5 +88,9 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ userId: 1, status: 1 });
 orderSchema.index({ orderNumber: 1 }, { unique: true });
+// Orders list (newest first) and the dashboard/report date ranges
+orderSchema.index({ userId: 1, createdAt: -1 });
+// One customer's order history
+orderSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Order", orderSchema);
