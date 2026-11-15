@@ -4,6 +4,16 @@ export const API_CONFIG = {
   TIMEOUT: 30000,
 };
 
+// Backend origin (for socket.io and uploaded files)
+export const SERVER_URL = API_CONFIG.BASE_URL.replace(/\/api\/?$/, "");
+
+// Uploaded files are stored as "/uploads/..." paths on the backend
+export const assetUrl = (path) => {
+  if (!path) return null;
+  if (/^(https?:|blob:|data:)/.test(path)) return path;
+  return `${SERVER_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+};
+
 // API Endpoints
 export const API_ENDPOINTS = {
   // Auth
@@ -41,7 +51,7 @@ export const API_ENDPOINTS = {
   WHATSAPP: {
     CONNECT: "/whatsapp/connect",
     DISCONNECT: "/whatsapp/disconnect",
-    SEND_MESSAGE: "/whatsapp/send-message",
+    SEND_MESSAGE: "/whatsapp/send",
     WEBHOOK: "/whatsapp/webhook",
   },
 
@@ -49,7 +59,7 @@ export const API_ENDPOINTS = {
   INSTAGRAM: {
     CONNECT: "/instagram/connect",
     DISCONNECT: "/instagram/disconnect",
-    SEND_MESSAGE: "/instagram/send-message",
+    SEND_MESSAGE: "/instagram/send",
     WEBHOOK: "/instagram/webhook",
   },
 
@@ -57,7 +67,7 @@ export const API_ENDPOINTS = {
   FACEBOOK: {
     CONNECT: "/facebook/connect",
     DISCONNECT: "/facebook/disconnect",
-    SEND_MESSAGE: "/facebook/send-message",
+    SEND_MESSAGE: "/facebook/send",
     WEBHOOK: "/facebook/webhook",
   },
 
@@ -102,10 +112,11 @@ export const API_ENDPOINTS = {
   // Analytics
   ANALYTICS: {
     DASHBOARD: "/analytics/dashboard",
+    OVERVIEW: "/analytics/overview",
+    REPORT: "/analytics/report",
     REVENUE: "/analytics/revenue",
     CUSTOMERS: "/analytics/customers",
     MESSAGES: "/analytics/messages",
-    PRODUCTS: "/analytics/top-products",
   },
 
   // Admin

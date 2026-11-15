@@ -69,32 +69,66 @@ class OrderService {
     return order;
   }
 
-  // Create new order
+  // Create new order. Line totals, subtotal and total are computed here
+  // rather than trusted from the client.
   async createOrder(userId, orderData) {
-    const {
-      customerId,
-      platform,
-      items,
-      subtotal,
-      tax,
-      shipping,
-      total,
-      paymentMethod,
-      shippingAddress,
-    } = orderData;
+    const { customerId, items, shipping = 0, discount = 0, paymentMethod, shippingAddress, notes } = orderData;
+    const taxType = ["gst", "cgst_sgst", "custom", "none"].includes(orderData.taxType) ? orderData.taxType : "gst";
+
+    const customer = await Customer.findOne({ _id: customerId, userId });
+    if (!customer) {
+      throw new Error("Customer not found");
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error("Add at least one item");
+    }
+    // An EMI order needs its EMI contract and GST invoice: it is made through
+    // EMI & billing's checkout, never as a plain order
+    if (paymentMethod === "emi") {
+      throw new Error("Orders on EMI are made with EMI & billing turned on; pick EMI in New order");
+    }
+
+    const lines = items.map((item) => {
+      const quantity = Number(item.quantity);
+      const price = Number(item.price);
+      if (!item.name || !(quantity > 0) || !(price >= 0)) {
+        throw new Error("Each item needs a name, a price and a quantity above 0");
+      }
+      const total = Math.round(price * quantity * 100) / 100;
+      return { productId: item.productId || undefined, name: item.name, quantity, price, total };
+    });
+
+    const round = (n) => Math.round(n * 100) / 100;
+    const subtotal = round(lines.reduce((sum, line) => sum + line.total, 0));
+    const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
+    // Tax is a percentage of the subtotal after discount. A plain tax
+    // amount (older clients) is still accepted when no rate is given.
+    const taxRate = taxType === "none" ? 0 : Math.max(0, Number(orderData.taxRate) || 0);
+    const taxAmount =
+      taxType === "none"
+        ? 0
+        : orderData.taxRate !== undefined
+          ? round(((subtotal - discountAmount) * taxRate) / 100)
+          : Math.max(0, round(Number(orderData.tax) || 0));
+    const shippingAmount = Math.max(0, Number(shipping) || 0);
+    const total = round(subtotal - discountAmount + taxAmount + shippingAmount);
 
     const order = await Order.create({
       userId,
       customerId,
       orderNumber: orderHelper.generateOrderNumber(),
-      platform,
-      items,
+      platform: ["whatsapp", "instagram", "facebook"].includes(orderData.platform) ? orderData.platform : customer.platform,
+      items: lines,
       subtotal,
-      tax,
-      shipping,
+      tax: taxAmount,
+      taxType,
+      taxRate,
+      discount: discountAmount,
+      shipping: shippingAmount,
       total,
       paymentMethod,
       shippingAddress,
+      notes,
     });
 
     // Update customer stats
@@ -107,7 +141,7 @@ class OrderService {
       $inc: { "stats.totalOrders": 1, "stats.totalRevenue": total },
     });
 
-    return order;
+    return order.populate("customerId", "name phone email platform");
   }
 
   // Update order status
@@ -123,15 +157,25 @@ class OrderService {
 
     const { status, paymentStatus } = statusData;
 
+    // A billed order (counter sale or EMI) is cancelled or refunded from its
+    // invoice, so stock, the EMI and the accounts are put back too
+    if (order.invoiceId && ((status === "cancelled" && order.status !== "cancelled") || (paymentStatus && paymentStatus !== order.paymentStatus))) {
+      throw new Error("This order has a GST invoice: cancel it from EMI & billing → Invoices");
+    }
+
     if (status) order.status = status;
     if (paymentStatus) order.paymentStatus = paymentStatus;
 
     await order.save();
-    return order;
+    return order.populate("customerId", "name phone email platform");
   }
 
   // Delete order
   async deleteOrder(userId, orderId) {
+    const billed = await Order.exists({ _id: orderId, userId, invoiceId: { $ne: null } });
+    if (billed) {
+      throw new Error("This order has a GST invoice and can't be deleted; cancel it from EMI & billing → Invoices");
+    }
     const order = await Order.findOneAndDelete({
       _id: orderId,
       userId,

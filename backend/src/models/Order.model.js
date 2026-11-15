@@ -19,7 +19,8 @@ const orderSchema = new mongoose.Schema(
     },
     platform: {
       type: String,
-      enum: ["whatsapp", "instagram"],
+      // "store": a counter sale billed in EMI & billing
+      enum: ["whatsapp", "instagram", "facebook", "store"],
       required: true,
     },
     items: [
@@ -36,6 +37,10 @@ const orderSchema = new mongoose.Schema(
     ],
     subtotal: Number,
     tax: { type: Number, default: 0 },
+    // gst | cgst_sgst | custom | none; taxRate is the percentage applied
+    taxType: { type: String, enum: ["gst", "cgst_sgst", "custom", "none"], default: "gst" },
+    taxRate: { type: Number, default: 0 },
+    discount: { type: Number, default: 0 },
     shipping: { type: Number, default: 0 },
     total: {
       type: Number,
@@ -60,7 +65,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ["cod", "upi", "razorpay", "other"],
+      enum: ["cod", "upi", "razorpay", "emi", "other"],
       default: "cod",
     },
     shippingAddress: {
@@ -74,6 +79,7 @@ const orderSchema = new mongoose.Schema(
     notes: String,
     razorpayOrderId: String,
     razorpayPaymentId: String,
+    invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice" }, // store sale's GST invoice
   },
   {
     timestamps: true,
@@ -82,5 +88,9 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ userId: 1, status: 1 });
 orderSchema.index({ orderNumber: 1 }, { unique: true });
+// Orders list (newest first) and the dashboard/report date ranges
+orderSchema.index({ userId: 1, createdAt: -1 });
+// One customer's order history
+orderSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Order", orderSchema);

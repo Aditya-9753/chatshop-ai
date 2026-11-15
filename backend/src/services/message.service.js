@@ -3,6 +3,10 @@ const Customer = require("../models/Customer.model");
 const User = require("../models/User.model");
 const Conversation = require("../models/Conversation.model");
 const conversationService = require("./conversation.service");
+const channelService = require("./channel.service");
+const whatsappApi = require("../utils/whatsapp.api");
+const messageEvents = require("./messageEvents");
+const inboundService = require("./inbound.service");
 
 class MessageService {
   // Get all messages with filters
@@ -33,25 +37,53 @@ class MessageService {
     };
   }
 
-  // Send message
+  // Send a message from the dashboard: save it as queued, hand it to the
+  // platform, then record sent (with the platform ID) or failed.
   async sendMessage(userId, messageData) {
     const {
       customerId,
-      platform,
-      type,
+      type = "text",
       content = {},
       isAIGenerated = false,
       replyTo = null,
     } = messageData;
 
-    // Create message record
+    const customer = await Customer.findOne({ _id: customerId, userId });
+    if (!customer) {
+      throw new Error("Customer not found");
+    }
+    if (customer.isBlocked) {
+      throw new Error("This customer is blocked");
+    }
+
+    const platform = messageData.platform || customer.platform;
     const normalizedContent = {
       text: content.text || "",
       mediaUrl: content.mediaUrl || null,
       caption: content.caption || null,
+      fileName: content.fileName,
+      mimeType: content.mimeType,
+      fileSize: content.fileSize,
+      duration: content.duration,
+      location: content.location,
     };
 
-    // Get or create conversation
+    // WhatsApp template: keep what was sent (for retries) and show the
+    // filled-in body text in the chat
+    if (type === "template") {
+      const template = content.template || {};
+      normalizedContent.template = {
+        name: String(template.name || ""),
+        language: String(template.language || ""),
+        params: (template.params || []).map((p) => String(p).slice(0, 1024)).slice(0, 20),
+      };
+      normalizedContent.text = normalizedContent.text || `Template: ${normalizedContent.template.name}`;
+    }
+
+    if (!normalizedContent.text && !normalizedContent.mediaUrl && !normalizedContent.location) {
+      throw new Error("Message is empty");
+    }
+
     const conversation = await conversationService.getOrCreateConversation(
       userId,
       customerId,
@@ -66,29 +98,84 @@ class MessageService {
       direction: "outgoing",
       type,
       content: normalizedContent,
-      isAIGenerated: isAIGenerated || false,
-      replyTo: replyTo || null,
-      status: "sent",
+      isAIGenerated,
+      replyTo,
+      status: "queued",
     });
 
-    // Update conversation with latest message
-    await conversationService.updateLastMessage(conversation._id, {
-      content: normalizedContent,
-      type,
-      direction: "outgoing",
-    });
+    const updatedConversation = await conversationService.updateLastMessage(
+      conversation._id,
+      { content: normalizedContent, type, direction: "outgoing" },
+    );
 
-    // Update customer last message date
-    await Customer.findByIdAndUpdate(customerId, {
-      lastMessageDate: new Date(),
-    });
-
-    // Update user stats
+    await Customer.findByIdAndUpdate(customerId, { lastMessageDate: new Date() });
     await User.findByIdAndUpdate(userId, {
-      $inc: { "stats.totalMessages": 1 },
+      $inc: {
+        "stats.totalMessages": 1,
+        "stats.messagesSent": 1,
+        [`stats.platforms.${platform}`]: 1,
+      },
     });
 
+    await messageEvents.emitNewMessage(message, updatedConversation);
+    return this.deliver(message, customer);
+  }
+
+  // Hand a queued message to its platform and record the outcome
+  async deliver(message, customer) {
+    const user = await User.findById(message.userId);
+
+    try {
+      const { platformMessageId } = await channelService.send(
+        message.platform,
+        user,
+        customer,
+        message,
+      );
+      message.status = "sent";
+      message.errorDetails = undefined;
+      if (platformMessageId) {
+        message.metadata = { platformMessageId, timestamp: new Date() };
+      }
+    } catch (error) {
+      message.status = "failed";
+      message.errorDetails = {
+        code: error.code || "SEND_FAILED",
+        message: error.message || "Message could not be delivered",
+        timestamp: new Date(),
+      };
+    }
+
+    await message.save();
+    messageEvents.emitStatus(message);
     return message;
+  }
+
+  // Try a failed message again
+  async retryMessage(userId, messageId) {
+    const message = await Message.findOne({
+      _id: messageId,
+      userId,
+      direction: "outgoing",
+      isDeleted: false,
+    });
+
+    if (!message) {
+      throw new Error("Message not found");
+    }
+    if (message.status !== "failed") {
+      throw new Error("Only failed messages can be retried");
+    }
+
+    const customer = await Customer.findById(message.customerId);
+    if (!customer) {
+      throw new Error("Customer not found");
+    }
+
+    message.status = "queued";
+    await message.save();
+    messageEvents.emitStatus(message);
+    return this.deliver(message, customer);
   }
 
   // Delete message (Soft Delete)
@@ -254,7 +341,7 @@ class MessageService {
     return conversations;
   }
 
-  // Get all messages for a specific customer
+  // Get all messages for a specific customer, marking incoming ones read
   async getCustomerMessages(userId, customerId) {
     const messages = await Message.find({
       userId,
@@ -265,24 +352,44 @@ class MessageService {
       .sort({ createdAt: 1 })
       .lean();
 
-    // Mark incoming messages as read
-    await Message.updateMany(
-      {
-        userId,
-        customerId,
-        direction: "incoming",
-        isRead: false,
-      },
-      {
-        $set: {
-          isRead: true,
-          readAt: new Date(),
-          status: "read",
-        },
-      },
+    const { modifiedCount } = await Message.updateMany(
+      { userId, customerId, direction: "incoming", isRead: false },
+      { $set: { isRead: true, readAt: new Date() } },
     );
+    await Conversation.updateMany({ userId, customerId }, { unreadCount: 0 });
+
+    if (modifiedCount > 0) {
+      this.sendWhatsAppReadReceipt(userId, messages);
+    }
 
     return messages;
+  }
+
+  // Show blue ticks on the customer's phone for the latest incoming message.
+  // Best effort: a failure here must not break opening the chat.
+  async sendWhatsAppReadReceipt(userId, messages) {
+    const latest = [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          m.platform === "whatsapp" &&
+          m.direction === "incoming" &&
+          m.metadata?.platformMessageId,
+      );
+    if (!latest) return;
+
+    try {
+      const user = await User.findById(userId);
+      const config = user?.whatsappConfig;
+      if (!config?.isConnected || !config.phoneNumberId || !config.accessToken) return;
+      await whatsappApi.markAsRead(
+        config.phoneNumberId,
+        config.accessToken,
+        latest.metadata.platformMessageId,
+      );
+    } catch (error) {
+      console.warn("WhatsApp read receipt failed:", error.message);
+    }
   }
 
   // Mark a specific message as read
@@ -300,7 +407,6 @@ class MessageService {
     // Update read status
     message.isRead = true;
     message.readAt = new Date();
-    message.status = "read";
 
     // Add to seenBy array if not already there
     const alreadySeen = message.seenBy.some(
@@ -317,6 +423,14 @@ class MessageService {
     await message.save();
     return message;
   }
+}
+
+// Webhook entry points live in inbound.service.js; exposed here as well so
+// the platform services have one message API to call
+for (const method of ["receiveMessage", "applyDeliveryStatus", "markReadUpTo"]) {
+  MessageService.prototype[method] = function (...args) {
+    return inboundService[method](...args);
+  };
 }
 
 module.exports = new MessageService();

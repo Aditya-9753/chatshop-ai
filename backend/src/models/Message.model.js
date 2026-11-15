@@ -55,6 +55,7 @@ const messageSchema = new mongoose.Schema(
       thumbnailUrl: String, // Good for Videos/Documents previews
       fileName: String, // Good for Documents
       mimeType: String, // File MIME type
+      mediaId: String, // Platform media ID (WhatsApp sends IDs, not URLs)
       duration: Number, // Audio/Video duration in seconds
       fileSize: Number, // File size in bytes
       location: {
@@ -63,6 +64,12 @@ const messageSchema = new mongoose.Schema(
         longitude: Number,
         name: String,
         address: String,
+      },
+      // WhatsApp template messages: what was sent, so a failed one can be retried
+      template: {
+        name: String,
+        language: String,
+        params: [String], // body variables {{1}}, {{2}}...
       },
     },
 
@@ -136,8 +143,10 @@ const messageSchema = new mongoose.Schema(
     ],
     status: {
       type: String,
-      enum: ["queued", "sent", "delivered", "read", "failed"],
-      default: "queued", // "queued" is better initial state than "sent"
+      // Outgoing: queued -> sent -> delivered -> read, or failed.
+      // Incoming messages are saved as "received".
+      enum: ["queued", "sent", "delivered", "read", "failed", "received"],
+      default: "queued",
     },
     // If status is "failed", store WHY here
     errorDetails: {
@@ -159,6 +168,8 @@ const messageSchema = new mongoose.Schema(
     metadata: {
       platformMessageId: { type: String, unique: true, sparse: true }, // The WhatsApp/Meta ID
       timestamp: Date,
+      deliveredAt: Date,
+      readAt: Date,
     },
   },
   {
@@ -172,5 +183,8 @@ messageSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 
 // 2. Fetching only NOT deleted messages (for standard UI view)
 messageSchema.index({ userId: 1, isDeleted: 1 });
+
+// 3. Dashboard and analytics: all of a shop's messages in a date range
+messageSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Message", messageSchema);

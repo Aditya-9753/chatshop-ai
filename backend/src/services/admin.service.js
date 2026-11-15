@@ -3,131 +3,62 @@ const Customer = require("../models/Customer.model");
 const Message = require("../models/Message.model");
 const Order = require("../models/Order.model");
 const Product = require("../models/Product.model");
+const Conversation = require("../models/Conversation.model");
+const InternalNote = require("../models/InternalNote.model");
+const { currentPlan } = require("../billing/plans");
+const revenue = require("../billing/revenue");
+const { REVENUE_MATCH, ORDER_MATCH } = require("../utils/revenue");
+const { dayKeys, validTimeZone } = require("./report.service");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 class AdminService {
-  // Get dashboard overview stats
-  async getDashboardStats() {
-    // Total users
-    const totalUsers = await User.countDocuments({ role: "user" });
+  // Dashboard numbers: every shop, or only the one shop an Admin looks after
+  async getDashboardStats(scope) {
+    const shops = { role: "user", ...(scope && { _id: scope }) };
+    const owned = scope ? { userId: scope } : {};
+    const thirtyDaysAgo = new Date(Date.now() - 30 * DAY_MS);
+    const sevenDaysAgo = new Date(Date.now() - 7 * DAY_MS);
+    const active = { ...shops, "subscription.status": "active" };
+    const onPlan = (plan) => User.countDocuments({ ...active, "subscription.plan": plan });
 
-    // Active users (logged in within last 30 days)
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const activeUsers = await User.countDocuments({
-      role: "user",
-      updatedAt: { $gte: thirtyDaysAgo },
-    });
-
-    // Premium users
-    const premiumUsers = await User.countDocuments({
-      role: "user",
-      "subscription.status": "active",
-    });
-
-    // Free users
-    const freeUsers = totalUsers - premiumUsers;
-
-    // Users by plan
-    const starterUsers = await User.countDocuments({
-      role: "user",
-      "subscription.plan": "starter",
-      "subscription.status": "active",
-    });
-
-    const businessUsers = await User.countDocuments({
-      role: "user",
-      "subscription.plan": "business",
-      "subscription.status": "active",
-    });
-
-    const premiumPlanUsers = await User.countDocuments({
-      role: "user",
-      "subscription.plan": "premium",
-      "subscription.status": "active",
-    });
-
-    // Total revenue
-    const totalRevenue = await this.calculateTotalRevenue();
-
-    // Platform connections
-    const whatsappConnected = await User.countDocuments({
-      role: "user",
-      "whatsappConfig.isConnected": true,
-    });
-
-    const instagramConnected = await User.countDocuments({
-      role: "user",
-      "instagramConfig.isConnected": true,
-    });
-
-    // Total entities across all users
-    const totalCustomers = await Customer.countDocuments();
-    const totalOrders = await Order.countDocuments();
-    const totalProducts = await Product.countDocuments();
-    const totalMessages = await Message.countDocuments();
-
-    // Recent signups (last 7 days)
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const recentSignups = await User.countDocuments({
-      role: "user",
-      createdAt: { $gte: sevenDaysAgo },
-    });
+    const [totalUsers, activeUsers, premiumUsers, starter, business, premium, whatsapp, instagram, facebook, customers, orders, products, messages, recentSignups] =
+      await Promise.all([
+        User.countDocuments(shops),
+        User.countDocuments({ ...shops, updatedAt: { $gte: thirtyDaysAgo } }),
+        User.countDocuments(active),
+        onPlan("starter"),
+        onPlan("business"),
+        onPlan("premium"),
+        User.countDocuments({ ...shops, "whatsappConfig.isConnected": true }),
+        User.countDocuments({ ...shops, "instagramConfig.isConnected": true }),
+        User.countDocuments({ ...shops, "facebookConfig.isConnected": true }),
+        Customer.countDocuments(owned),
+        Order.countDocuments(owned),
+        Product.countDocuments(owned),
+        Message.countDocuments(owned),
+        User.countDocuments({ ...shops, createdAt: { $gte: sevenDaysAgo } }),
+      ]);
 
     return {
-      users: {
-        total: totalUsers,
-        active: activeUsers,
-        premium: premiumUsers,
-        free: freeUsers,
-        recentSignups,
-      },
-      subscriptions: {
-        starter: starterUsers,
-        business: businessUsers,
-        premium: premiumPlanUsers,
-      },
-      platforms: {
-        whatsapp: whatsappConnected,
-        instagram: instagramConnected,
-      },
-      entities: {
-        customers: totalCustomers,
-        orders: totalOrders,
-        products: totalProducts,
-        messages: totalMessages,
-      },
-      revenue: {
-        total: totalRevenue,
-      },
+      users: { total: totalUsers, active: activeUsers, premium: premiumUsers, free: totalUsers - premiumUsers, recentSignups },
+      subscriptions: { starter, business, premium },
+      platforms: { whatsapp, instagram, facebook },
+      entities: { customers, orders, products, messages },
+      // What ChatShop earns is the platform's business, not a shop admin's
+      revenue: { total: scope ? null : await this.calculateTotalRevenue() },
     };
   }
 
-  // Calculate total revenue
+  // Monthly recurring revenue in rupees: the same paid-plans definition as
+  // Billing → Overview (trials and free grants excluded)
   async calculateTotalRevenue() {
-    const planPrices = {
-      starter: 499,
-      business: 999,
-      premium: 1999,
-    };
-
-    const activeSubscriptions = await User.find({
-      role: "user",
-      "subscription.status": "active",
-    }).select("subscription.plan");
-
-    let total = 0;
-    activeSubscriptions.forEach((user) => {
-      if (user.subscription && user.subscription.plan) {
-        total += planPrices[user.subscription.plan] || 0;
-      }
-    });
-
-    return total;
+    const { mrrPaise } = await revenue.recurring();
+    return mrrPaise / 100;
   }
 
   // Get all users
-  async getAllUsers(filters = {}) {
+  async getAllUsers(filters = {}, scope) {
     const {
       page = 1,
       limit = 20,
@@ -137,7 +68,7 @@ class AdminService {
       status,
     } = filters;
 
-    const query = { role: { $ne: "admin" } }; // Exclude admin users
+    const query = { role: "user", ...(scope && { _id: scope }) }; // Shops only: no admins, no shop staff
 
     if (search) {
       query.$or = [
@@ -174,17 +105,93 @@ class AdminService {
       .skip((page - 1) * limit);
 
     const count = await User.countDocuments(query);
+    const activity = await this.shopActivity(users.map((u) => u._id));
 
     return {
-      users,
+      users: users.map((u) => ({ ...u.toJSON(), activity: activity[u._id.toString()] })),
       totalPages: Math.ceil(count / limit),
       currentPage: parseInt(page),
       total: count,
     };
   }
 
+  // Real per-shop numbers (customers, orders, revenue, messages), counted
+  // from the collections rather than the cached user.stats
+  async shopActivity(userIds) {
+    const byUser = (rows, field = "count") => Object.fromEntries(rows.map((r) => [r._id.toString(), r[field]]));
+    const match = { userId: { $in: userIds } };
+    const [customers, orders, revenue, messages] = await Promise.all([
+      Customer.aggregate([{ $match: match }, { $group: { _id: "$userId", count: { $sum: 1 } } }]),
+      Order.aggregate([{ $match: { ...match, ...ORDER_MATCH } }, { $group: { _id: "$userId", count: { $sum: 1 } } }]),
+      Order.aggregate([{ $match: { ...match, ...REVENUE_MATCH } }, { $group: { _id: "$userId", total: { $sum: "$total" } } }]),
+      Message.aggregate([{ $match: match }, { $group: { _id: "$userId", count: { $sum: 1 } } }]),
+    ]);
+    const maps = { customers: byUser(customers), orders: byUser(orders), revenue: byUser(revenue, "total"), messages: byUser(messages) };
+    return Object.fromEntries(
+      userIds.map((id) => {
+        const key = id.toString();
+        return [key, { customers: maps.customers[key] || 0, orders: maps.orders[key] || 0, revenue: maps.revenue[key] || 0, messages: maps.messages[key] || 0 }];
+      })
+    );
+  }
+
+  // Platform activity per day for the last `days` days, plus the shops
+  // that sold the most in that window
+  async getDailyActivity({ days = 30, tz } = {}, scope) {
+    tz = validTimeZone(tz || "UTC");
+    days = Math.min(Math.max(Number(days) || 30, 7), 365);
+    const end = new Date();
+    const start = new Date(end.getTime() - days * DAY_MS);
+    const range = { createdAt: { $gte: start, $lt: end }, ...(scope && { userId: scope }) };
+    const signupRange = { createdAt: range.createdAt, ...(scope && { _id: scope }) };
+    const day = { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: tz } };
+
+    const [signups, orders, messages, top] = await Promise.all([
+      User.aggregate([{ $match: { role: "user", ...signupRange } }, { $group: { _id: day, signups: { $sum: 1 } } }]),
+      Order.aggregate([
+        { $match: { ...range, ...ORDER_MATCH } },
+        {
+          $group: {
+            _id: day,
+            orders: { $sum: 1 },
+            revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$total", 0] } },
+          },
+        },
+      ]),
+      Message.aggregate([{ $match: range }, { $group: { _id: day, messages: { $sum: 1 } } }]),
+      Order.aggregate([
+        { $match: { ...range, ...REVENUE_MATCH } },
+        { $group: { _id: "$userId", revenue: { $sum: "$total" }, orders: { $sum: 1 } } },
+        { $sort: { revenue: -1 } },
+        { $limit: 5 },
+        { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+        { $unwind: "$user" },
+        { $project: { revenue: 1, orders: 1, name: "$user.name", email: "$user.email", business: "$user.businessInfo.businessName" } },
+      ]),
+    ]);
+
+    const index = (rows) => Object.fromEntries(rows.map((r) => [r._id, r]));
+    const s = index(signups);
+    const o = index(orders);
+    const m = index(messages);
+
+    return {
+      days,
+      series: dayKeys(start, new Date(end.getTime() - 1), tz).map((date) => ({
+        date,
+        signups: s[date]?.signups || 0,
+        orders: o[date]?.orders || 0,
+        revenue: o[date]?.revenue || 0,
+        messages: m[date]?.messages || 0,
+      })),
+      topShops: top,
+    };
+  }
+
   // Get single user with stats
-  async getUser(userId) {
+  async getUser(userId, scope) {
+    // An Admin who looks after one shop can open only that shop
+    if (scope && String(scope) !== String(userId)) throw new Error("User not found");
     const user = await User.findById(userId).select("-password");
 
     if (!user) {
@@ -198,7 +205,7 @@ class AdminService {
     const totalProducts = await Product.countDocuments({ userId: user._id });
 
     const revenueData = await Order.aggregate([
-      { $match: { userId: user._id, paymentStatus: "paid" } },
+      { $match: { userId: user._id, ...REVENUE_MATCH } },
       { $group: { _id: null, totalRevenue: { $sum: "$total" } } },
     ]);
 
@@ -227,7 +234,8 @@ class AdminService {
 
     if (role) user.role = role;
     if (subscription) {
-      if (subscription.plan) user.subscription.plan = subscription.plan;
+      if (subscription.plan && !(await currentPlan(subscription.plan))) throw new Error("Unknown plan");
+      if (subscription.plan !== undefined) user.subscription.plan = subscription.plan || null;
       if (subscription.status) user.subscription.status = subscription.status;
       if (subscription.startDate)
         user.subscription.startDate = subscription.startDate;
@@ -247,9 +255,14 @@ class AdminService {
     }
 
     // Delete all user data
-    await Customer.deleteMany({ userId: user._id });
-    await Message.deleteMany({ userId: user._id });
-    await Order.deleteMany({ userId: user._id });
+    await Promise.all([
+      Customer.deleteMany({ userId: user._id }),
+      Message.deleteMany({ userId: user._id }),
+      Order.deleteMany({ userId: user._id }),
+      Product.deleteMany({ userId: user._id }),
+      Conversation.deleteMany({ userId: user._id }),
+      InternalNote.deleteMany({ userId: user._id }),
+    ]);
     await user.deleteOne();
 
     return true;
@@ -267,7 +280,7 @@ class AdminService {
 
     // Total revenue
     const revenueData = await Order.aggregate([
-      { $match: { paymentStatus: "paid" } },
+      { $match: REVENUE_MATCH },
       { $group: { _id: null, totalRevenue: { $sum: "$total" } } },
     ]);
 
@@ -285,7 +298,7 @@ class AdminService {
 
     // Monthly revenue trend
     const monthlyRevenue = await Order.aggregate([
-      { $match: { paymentStatus: "paid" } },
+      { $match: REVENUE_MATCH },
       {
         $group: {
           _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
@@ -309,7 +322,23 @@ class AdminService {
       { $limit: 12 },
     ]);
 
+    // Platform usage: messages and customers per channel
+    const [messagesByPlatform, customersByPlatform] = await Promise.all([
+      Message.aggregate([{ $group: { _id: "$platform", count: { $sum: 1 } } }]),
+      Customer.aggregate([{ $group: { _id: "$platform", count: { $sum: 1 } } }]),
+    ]);
+    const platformUsage = ["whatsapp", "instagram", "facebook"].map((platform) => ({
+      platform,
+      messages: messagesByPlatform.find((r) => r._id === platform)?.count || 0,
+      customers: customersByPlatform.find((r) => r._id === platform)?.count || 0,
+      connectedShops: 0,
+    }));
+    for (const usage of platformUsage) {
+      usage.connectedShops = await User.countDocuments({ [`${usage.platform}Config.isConnected`]: true });
+    }
+
     return {
+      platformUsage,
       totalUsers,
       activeSubscriptions,
       totalCustomers,

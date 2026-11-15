@@ -68,16 +68,23 @@ class ConversationService {
     const { content, type, direction } = messageData;
 
     const updateData = {
-      lastMessage: {
-        content: content.text || content.caption || `[${type}]`,
-        type: type,
-        timestamp: new Date(),
+      $set: {
+        lastMessage: {
+          content: content.text || content.caption || `[${type}]`,
+          type: type,
+          timestamp: new Date(),
+          direction,
+        },
       },
     };
 
-    // Increment unread count if it's an incoming message
+    // A new incoming message counts as unread and reopens a closed chat
     if (direction === "incoming") {
       updateData.$inc = { unreadCount: 1 };
+      await Conversation.updateOne(
+        { _id: conversationId, status: { $in: ["closed", "archived"] } },
+        { status: "open" }
+      );
     }
 
     const conversation = await Conversation.findByIdAndUpdate(
@@ -106,15 +113,16 @@ class ConversationService {
       throw new Error("Conversation not found");
     }
 
-    // Also mark all messages in this conversation as read
+    // Also mark all messages in this conversation as read (matched by
+    // customer too, since older messages were saved without conversationId)
     await Message.updateMany(
       {
-        conversationId,
         userId,
+        $or: [{ conversationId }, { customerId: conversation.customerId }],
         direction: "incoming",
         isRead: false,
       },
-      { isRead: true }
+      { isRead: true, readAt: new Date() }
     );
 
     return conversation;
@@ -148,10 +156,29 @@ class ConversationService {
    * @param {String} assignedToUserId
    * @returns {Object} Updated conversation
    */
+  // People a chat can be assigned to: the shop owner and the shop's own
+  // active staff. Nobody from another shop can ever be picked (or have
+  // their name read back through the populated result).
+  async team(userId) {
+    const User = require("../models/User.model");
+    return User.find({
+      $or: [{ _id: userId }, { tenantId: userId, role: "staff", staffActive: true }],
+    })
+      .select("name email role")
+      .sort({ role: -1, name: 1 })
+      .lean();
+  }
+
   async assignConversation(userId, conversationId, assignedToUserId) {
+    if (assignedToUserId) {
+      const team = await this.team(userId);
+      if (!team.some((member) => String(member._id) === String(assignedToUserId))) {
+        throw new Error("You can only assign chats to people on your team");
+      }
+    }
     const conversation = await Conversation.findOneAndUpdate(
       { _id: conversationId, userId },
-      { assignedTo: assignedToUserId },
+      { assignedTo: assignedToUserId || null },
       { new: true }
     ).populate("assignedTo", "name email");
 

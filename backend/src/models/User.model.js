@@ -1,4 +1,26 @@
 const mongoose = require("mongoose");
+const { encrypt, decrypt } = require("../utils/tokenCrypto");
+
+// An encrypted string: written encrypted, read back decrypted
+const tokenField = (options = {}) => ({ type: String, set: encrypt, get: decrypt, ...options });
+
+// Health of a channel connection, shown on its Settings card
+const connectionMeta = () => ({
+  // How it was connected: manual (old token form), embedded_signup,
+  // facebook_login or instagram_login
+  authType: String,
+  status: {
+    type: String,
+    enum: ["disconnected", "connected", "action_required", "error"],
+    default: "disconnected",
+  },
+  connectedAt: Date,
+  lastSyncAt: Date, // last successful call to Meta (send, receive or check)
+  tokenExpiresAt: Date, // null when the token does not expire
+  webhookSubscribed: { type: Boolean, default: false },
+  permissions: [String],
+  lastError: { code: String, message: String, at: Date },
+});
 
 const userSchema = new mongoose.Schema(
   {
@@ -29,47 +51,105 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: ["user", "admin", "staff"],
       default: "user",
     },
+    // Staff of a shop (cashier, accountant, agent…): they sign in like
+    // everyone else but only reach that shop's EMI & billing panel
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    emiRoles: [
+      {
+        _id: false,
+        role: { type: String, enum: ["STORE_ADMIN", "CASHIER", "ACCOUNTANT", "AGENT", "CUSTOM"], required: true },
+        customRoleId: { type: mongoose.Schema.Types.ObjectId, ref: "CustomRole" }, // for a role the owner made
+        storeId: { type: mongoose.Schema.Types.ObjectId, ref: "Store", default: null }, // null = every store
+      },
+    ],
+    staffActive: { type: Boolean, default: true },
+    // New staff wait for the Super Admin before they can sign in
+    approvalStatus: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "APPROVED" },
+    approvalNote: String,
+    // Admin accounts: "super" (Super Admin, the default) or "admin" (an
+    // Admin with their own login, name and the limited Admin panel)
+    adminLevel: { type: String, enum: ["super", "admin"] },
+    // An Admin account looks after one shop and sees only that shop's data
+    adminShopId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     isVerified: {
       type: Boolean,
       default: false,
     },
+    // The shop's ChatShop plan. Plan codes live in the plans collection
+    // (src/billing), so the Super Admin can add plans.
     subscription: {
-      plan: {
-        type: String,
-        enum: ["starter", "business", "premium", "one-time", null],
-        default: null,
-      },
+      plan: { type: String, default: null, lowercase: true, trim: true },
       status: {
         type: String,
         enum: ["active", "inactive", "cancelled", "expired"],
         default: "inactive",
       },
+      trial: { type: Boolean, default: false }, // free trial: no payment, no revenue
+      interval: { type: String, enum: ["MONTHLY", "YEARLY", "ONE_TIME", null], default: null },
+      planVersion: Number,
+      pricePaise: { type: Number, default: 0 }, // recurring price before GST, from the last paid invoice
       startDate: Date,
       endDate: Date,
+      cancelAtPeriodEnd: { type: Boolean, default: false },
+      cancelledAt: Date,
+      lastInvoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "PlatformInvoice" },
       razorpaySubscriptionId: String,
       razorpayCustomerId: String,
     },
+    // Channel connections. Each one is a single Meta account per shop.
+    // Access tokens are encrypted at rest (see utils/tokenCrypto) and never
+    // leave the server: toJSON below strips them.
     whatsappConfig: {
       isConnected: { type: Boolean, default: false },
       phoneNumber: String,
+      // Meta's phone number ID: used to match webhooks and in the send URL
+      phoneNumberId: { type: String, index: true },
+      // WhatsApp Business Account (WABA) ID
       businessAccountId: String,
-      accessToken: String,
+      // Meta business portfolio that owns the WABA (from Embedded Signup)
+      businessId: String,
+      verifiedName: String,
+      // Connected through the WhatsApp Business App (coexistence)
+      coexistence: { type: Boolean, default: false },
+      accessToken: tokenField(),
+      // Two-step verification PIN set when the number was registered
+      registrationPin: tokenField({ select: false }),
       webhookVerifyToken: String,
+      ...connectionMeta(),
     },
     instagramConfig: {
       isConnected: { type: Boolean, default: false },
       username: String,
-      businessAccountId: String,
-      accessToken: String,
+      name: String,
+      profilePictureUrl: String,
+      accountType: String, // BUSINESS or MEDIA_CREATOR
+      // Instagram professional account ID: the entry.id on webhooks
+      businessAccountId: { type: String, index: true },
+      accessToken: tokenField(),
+      ...connectionMeta(),
     },
     facebookConfig: {
       isConnected: { type: Boolean, default: false },
       pageName: String,
-      pageId: String,
-      accessToken: String,
+      pageId: { type: String, index: true },
+      pagePictureUrl: String,
+      // The Facebook user who authorised the Page
+      connectedByName: String,
+      accessToken: tokenField(),
+      // Between Facebook Login and picking a Page: the user's token, kept
+      // only for a few minutes so the Page list can be read
+      pendingUserToken: tokenField({ select: false }),
+      pendingExpiresAt: { type: Date, select: false },
+      ...connectionMeta(),
+    },
+    // One-time value tying a Meta login popup to the user who opened it
+    metaOAuth: {
+      nonce: { type: String, select: false },
+      platform: { type: String, select: false },
+      expiresAt: { type: Date, select: false },
     },
     aiConfig: {
       isEnabled: { type: Boolean, default: true },
@@ -90,6 +170,9 @@ const userSchema = new mongoose.Schema(
       website: String,
       address: String,
       gstNumber: String,
+      businessEmail: String,
+      businessPhone: String,
+      description: String,
     },
     stats: {
       totalMessages: { type: Number, default: 0 },
@@ -104,13 +187,70 @@ const userSchema = new mongoose.Schema(
         facebook: { type: Number, default: 0 },
       },
     },
-    resetPasswordToken: String,
-    resetPasswordExpire: Date,
+    // Password reset: only the sha256 hash of the emailed token is stored
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    // JWTs issued before this moment are rejected (logs out old sessions)
+    passwordChangedAt: Date,
+    // Two-factor login with an authenticator app (TOTP)
+    twoFactor: {
+      enabled: { type: Boolean, default: false },
+      secret: { type: String, select: false },
+      pendingSecret: { type: String, select: false },
+    },
+    // Admins only: a second password for the same account that opens the
+    // limited "Admin" panel (no platform settings, security, backup or deletes)
+    adminPanel: {
+      password: { type: String, select: false },
+      // Admin-panel sessions issued before this moment are rejected
+      changedAt: Date,
+    },
+    emailVerificationToken: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
   },
   {
     timestamps: true,
+    toJSON: {
+      // Never send platform access tokens or secrets to the browser
+      transform(doc, ret) {
+        delete ret.password;
+        delete ret.passwordResetToken;
+        delete ret.passwordResetExpires;
+        delete ret.emailVerificationToken;
+        delete ret.emailVerificationExpires;
+        if (ret.twoFactor) {
+          delete ret.twoFactor.secret;
+          delete ret.twoFactor.pendingSecret;
+        }
+        if (ret.adminPanel) delete ret.adminPanel.password;
+        delete ret.metaOAuth;
+        for (const key of ["whatsappConfig", "instagramConfig", "facebookConfig"]) {
+          if (ret[key]) {
+            ret[key].hasAccessToken = Boolean(ret[key].accessToken);
+            delete ret[key].accessToken;
+            delete ret[key].webhookVerifyToken;
+            delete ret[key].registrationPin;
+            delete ret[key].pendingUserToken;
+            delete ret[key].pendingExpiresAt;
+          }
+        }
+        return ret;
+      },
+    },
   }
 );
+
+// True when the JWT (issued at `iat`, in seconds) predates a password change
+userSchema.methods.changedPasswordAfter = function (iat) {
+  if (!this.passwordChangedAt) return false;
+  return iat * 1000 < this.passwordChangedAt.getTime();
+};
+
+// Same check for sessions opened with the admin-panel password
+userSchema.methods.changedAdminPanelPasswordAfter = function (iat) {
+  if (!this.adminPanel?.changedAt) return false;
+  return iat * 1000 < this.adminPanel.changedAt.getTime();
+};
 
 // Indexes for faster queries
 userSchema.index({ email: 1 }, { unique: true });

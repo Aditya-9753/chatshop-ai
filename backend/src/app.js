@@ -6,8 +6,16 @@ const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
 require("dotenv").config();
+const allowedOrigins = require("./utils/origins");
 
 const app = express();
+
+// Behind a load balancer or proxy (Render, Nginx...), trust it so rate
+// limits apply per visitor instead of to the proxy's single IP
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set("trust proxy", Number.isNaN(hops) ? process.env.TRUST_PROXY : hops);
+}
 
 // Database Connection
 const connectDB = require("./db/connection");
@@ -21,17 +29,20 @@ app.use(
 ); // Security headers with CORS exception for images
 app.use(
   cors({
-    origin: [
-      process.env.FRONTEND_URL || "http://localhost:5174",
-      "http://localhost:5173",
-      "http://localhost:5174",
-    ],
+    origin: allowedOrigins,
     credentials: true,
   })
 );
-app.use(express.json());
+// Keep the raw body: Meta webhook signatures are computed over the exact bytes
+app.use(
+  express.json({
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan("dev")); // Logging
+if (process.env.NODE_ENV !== "test") app.use(morgan("dev")); // Logging
 
 // Serve static files (uploaded images)
 app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
@@ -39,14 +50,20 @@ app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 // Rate Limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
+  max: 600, // limit each IP to 600 requests per windowMs
+  // Meta and Razorpay deliver webhooks from a few IPs; never throttle them
+  skip: (req) => req.path.endsWith("/webhook") || req.path.startsWith("/webhooks/"),
 });
 app.use("/api/", limiter);
 
 // Routes
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/users", require("./routes/user.routes"));
-app.use("/api/subscriptions", require("./routes/subscription.routes"));
+// ChatShop's own plans, invoices and payments (platform billing)
+const billing = require("./billing/routes");
+app.use("/api/subscriptions", billing.merchant);
+app.use("/api/webhooks", billing.webhooks);
+app.use("/api/admin", billing.admin);
 app.use("/api/whatsapp", require("./routes/whatsapp.routes"));
 app.use("/api/instagram", require("./routes/instagram.routes"));
 app.use("/api/facebook", require("./routes/facebook.routes"));
@@ -57,6 +74,26 @@ app.use("/api/products", require("./routes/product.routes"));
 app.use("/api/orders", require("./routes/order.routes"));
 app.use("/api/analytics", require("./routes/analytics.routes"));
 app.use("/api/admin", require("./routes/admin.routes"));
+// EMI & billing: counter sales, GST invoices, Shop EMI, NBFC, accounts
+app.use("/api/emi", require("./emi/routes"));
+
+// Settings → Integrations: connect WhatsApp, Instagram and Messenger
+// with Meta sign-in (Embedded Signup, Facebook Login, Instagram Login)
+app.use("/api/integrations", require("./integrations/routes"));
+
+// WhatsApp AI Business Assistant: shop owners run their shop by messaging
+// ChatShop's own WhatsApp number (separate from the customer inbox)
+const businessAssistant = require("./businessAssistant/routes");
+app.use("/api/assistant-whatsapp", businessAssistant.webhook);
+app.use("/api/business-assistant", businessAssistant.api);
+
+// ChatShop AI help chat on the website
+const assistantRoutes = require("./assistant/routes");
+app.use("/api/assistant", assistantRoutes.router);
+app.use("/api/admin/assistant", assistantRoutes.admin);
+
+// Platform name and support contact, shown on public pages
+app.get("/api/settings/public", require("./controllers/adminTools.controller").publicSettings);
 
 // Health Check
 app.get("/", (req, res) => {
