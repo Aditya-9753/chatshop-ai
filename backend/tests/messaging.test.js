@@ -37,6 +37,23 @@ const inboundText = (id, text, from = CUSTOMER_WA_ID) => ({
   ],
 });
 
+// A customer added by hand who also wrote to the shop an hour ago, so
+// the 24-hour messaging window is open for free-form replies
+async function customerWhoWrote(fields) {
+  const customer = await Customer.create({ userId: owner.user.id, platform: "whatsapp", ...fields });
+  await Message.create({
+    userId: owner.user.id,
+    customerId: customer._id,
+    platform: customer.platform,
+    direction: "incoming",
+    type: "text",
+    content: { text: "Hi" },
+    status: "received",
+    createdAt: new Date(Date.now() - 60 * 60 * 1000),
+  });
+  return customer;
+}
+
 const statusUpdate = (id, status, errors) => ({
   object: "whatsapp_business_account",
   entry: [
@@ -211,12 +228,7 @@ test("a failed send is saved as failed with Meta's error, and can be retried", a
   });
 
   try {
-    const customer = await Customer.create({
-      userId: owner.user.id,
-      name: "Old customer",
-      phone: "+91 90000 00000",
-      platform: "whatsapp",
-    });
+    const customer = await customerWhoWrote({ name: "Old customer", phone: "+91 90000 00000" });
 
     const res = await request(app)
       .post("/api/messages/send")
@@ -244,12 +256,7 @@ test("a failed send is saved as failed with Meta's error, and can be retried", a
 test("a failed delivery status from Meta marks a sent message failed", async () => {
   const restore = stub(whatsappApi, "sendMessage", async () => ({ messages: [{ id: "wamid.LATEFAIL" }] }));
   try {
-    const customer = await Customer.create({
-      userId: owner.user.id,
-      name: "Someone",
-      phone: "+91 90000 00001",
-      platform: "whatsapp",
-    });
+    const customer = await customerWhoWrote({ name: "Someone", phone: "+91 90000 00001" });
     const res = await request(app)
       .post("/api/messages/send")
       .set("Authorization", `Bearer ${owner.token}`)

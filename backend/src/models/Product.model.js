@@ -18,6 +18,9 @@ const productSchema = new mongoose.Schema(
       required: true,
     },
     comparePrice: Number, // Original price for discounts
+    // What the shop paid per unit (optional). Lets reports show real profit
+    // instead of guessing from revenue.
+    costPrice: { type: Number, min: 0 },
     images: [String],
     category: String,
     sku: String,

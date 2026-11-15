@@ -421,22 +421,222 @@ EMAIL_PASSWORD=your-app-password
 VITE_API_URL=https://api.yourdomain.com/api
 ```
 
-## 📲 Connecting a real WhatsApp number
+## 📲 Meta setup: WhatsApp, Instagram and Messenger
 
-1. In the Meta App Dashboard, add the WhatsApp product and note the **phone number ID** (not the phone number) and a permanent **System User access token**.
-2. Set `META_APP_SECRET` (App settings → Basic) and `WHATSAPP_VERIFY_TOKEN` on the server, and make the server reachable over HTTPS (for local testing, an ngrok URL).
-3. In WhatsApp → Configuration, set the callback URL to `https://<server>/api/whatsapp/webhook`, the verify token to `WHATSAPP_VERIFY_TOKEN`, and subscribe to the **messages** field.
-4. In ChatShop, open **Settings → Channels → WhatsApp**, paste the phone number ID and token, and connect. The credentials are checked against Meta before they're saved.
-5. Send a message from a phone: it appears in the inbox within a second, without refreshing. Replies show sent → delivered → read ticks; failures show Meta's reason with a Retry button.
+Shops connect their own accounts in **Settings → Integrations → Social channels** using Meta's sign-in. Nobody types an access token. This section is for whoever runs the ChatShop server: it sets up the one Meta app that every shop signs in through.
 
-WhatsApp only accepts free-form replies within 24 hours of the customer's last message; outside that window Meta rejects the send and the inbox shows the error.
+Meta renames dashboard menus from time to time. If a label below doesn't match, search the App Dashboard for the product name. The code calls Graph API **v23.0** by default; set `META_GRAPH_API_URL` to the newest version in Meta's changelog when you deploy.
+
+### How each channel connects
+
+| Channel | Sign-in | What ChatShop stores (tokens encrypted) | Webhook |
+|---|---|---|---|
+| WhatsApp | Embedded Signup (Meta JS SDK popup) | WABA ID, phone number ID, business ID, business integration system-user token (doesn't expire), 2-step PIN | `POST /api/whatsapp/webhook` |
+| Messenger | Facebook Login redirect, then the shop picks a Page | Page ID, Page access token (doesn't expire while the person keeps their Page role) | `POST /api/facebook/webhook` |
+| Instagram | Instagram Login redirect (Business or Creator accounts only) | Instagram professional account ID, 60-day token (renewed daily by a background job) | `POST /api/instagram/webhook` |
+
+Every webhook is checked against `X-Hub-Signature-256`, de-duplicated by Meta's message ID, and routed to the one shop that owns that number, Page or account. One Meta account can only be connected to one ChatShop shop at a time.
+
+### 1. Meta developer account and app
+
+1. Create a developer account at [developers.facebook.com](https://developers.facebook.com) and a **business portfolio** in Meta Business Suite.
+2. **My Apps → Create app**, type **Business**, linked to your business portfolio.
+3. **App settings → Basic**: copy **App ID** → `META_APP_ID` and **App secret** → `META_APP_SECRET`. Fill in the privacy policy URL, terms URL, data deletion instructions URL, app icon and category. Live mode needs all of them.
+4. Add the products **WhatsApp**, **Messenger**, **Instagram**, **Facebook Login for Business** and **Webhooks**.
+
+### 2. Server settings
+
+| Variable | Value |
+|---|---|
+| `PUBLIC_BASE_URL` | Public **HTTPS** URL of the backend, e.g. `https://api.yourshop.com` (ngrok for local testing) |
+| `FRONTEND_URL` | Where the dashboard runs; login popups come back here |
+| `META_APP_ID`, `META_APP_SECRET` | Step 1 |
+| `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` | Step 3 |
+| `FACEBOOK_LOGIN_CONFIG_ID` | Optional, step 4 |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Step 5 |
+| `WHATSAPP_VERIFY_TOKEN`, `FACEBOOK_VERIFY_TOKEN`, `INSTAGRAM_VERIFY_TOKEN` | Any random strings; you type the same values into the webhook settings |
+| `TOKEN_ENCRYPTION_KEY` | 64 hex chars: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set once, never change |
+| `META_HUMAN_AGENT_TAG` | `true` only after Meta approves Human Agent (step 6) |
+| `WHATSAPP_COEXISTENCE` | `true` to offer connecting a WhatsApp Business App number (step 3) |
+
+A channel's **Connect** button stays disabled, with a note, until its settings are present.
+
+### 3. WhatsApp (Cloud API + Embedded Signup)
+
+1. **Facebook Login for Business → Configurations → Create configuration**, using the **WhatsApp Embedded Signup** template. Copy the **Configuration ID** → `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID`.
+2. **Facebook Login for Business → Settings**: turn on **Login with the JavaScript SDK** and add your dashboard's domain (e.g. `app.yourshop.com`) under **Allowed domains for the JavaScript SDK**. The SDK only runs on HTTPS pages (and `localhost`).
+3. **WhatsApp → Configuration → Webhook**: callback URL `<PUBLIC_BASE_URL>/api/whatsapp/webhook`, verify token `WHATSAPP_VERIFY_TOKEN`, then subscribe to **messages** (this field also carries sent / delivered / read / failed statuses).
+4. When a shop finishes the popup, ChatShop exchanges the code, checks the chosen phone number really belongs to the shared WhatsApp Business Account, subscribes the app to that account's webhooks and **registers the number** for the Cloud API with a random 6-digit two-step PIN (stored encrypted). If registration fails, the card shows **Action required** and **Check connection** retries it.
+5. **Templates**: shops create them in WhatsApp Manager. The inbox lists the approved ones and fills in body variables. Templates with media headers, header variables or dynamic URL buttons are listed as unsupported and must be sent from WhatsApp Manager.
+6. **Coexistence** (keep using the WhatsApp Business App on the phone): set `WHATSAPP_COEXISTENCE=true`. Meta decides eligibility (country, app version, account standing); ineligible numbers are refused inside Meta's popup. Importing the app's chat history and contacts is **not** implemented.
+
+**Needs approval:** to onboard businesses other than your own, the app must be a WhatsApp **Tech Provider** (or work through a Solution Partner), pass **Business Verification**, and get **Advanced Access** to `whatsapp_business_management` and `whatsapp_business_messaging` through App Review.
+
+### 4. Messenger (Facebook Pages)
+
+1. **Facebook Login** (or Facebook Login for Business) **→ Settings → Valid OAuth Redirect URIs**: add `<PUBLIC_BASE_URL>/api/integrations/facebook/callback` exactly.
+2. Optional: create a Facebook Login for Business configuration with the permissions below and put its ID in `FACEBOOK_LOGIN_CONFIG_ID`. Without it, ChatShop requests the scopes directly.
+3. **Webhooks → Page**: callback URL `<PUBLIC_BASE_URL>/api/facebook/webhook`, verify token `FACEBOOK_VERIFY_TOKEN`, fields `messages`, `message_deliveries`, `message_reads`, `messaging_postbacks`, `message_echoes`. ChatShop subscribes each connected Page itself (`/{page-id}/subscribed_apps`).
+4. Permissions requested: `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `business_management`. If a shop unticks one of the first three, ChatShop says which one is missing. Only Pages where the person can manage messages can be picked.
+
+**Needs approval:** **Advanced Access** to all four permissions (App Review with a screencast) and **Business Verification**.
+
+### 5. Instagram (Instagram API with Instagram Login)
+
+1. **Instagram → API setup with Instagram login**: copy the **Instagram app ID** → `INSTAGRAM_APP_ID` and **Instagram app secret** → `INSTAGRAM_APP_SECRET`.
+2. **Set up Instagram business login → Redirect URL**: `<PUBLIC_BASE_URL>/api/integrations/instagram/callback`.
+3. **Configure webhooks**: callback URL `<PUBLIC_BASE_URL>/api/instagram/webhook`, verify token `INSTAGRAM_VERIFY_TOKEN`, fields `messages`, `messaging_seen`, `message_reactions`. These webhooks are signed with the Instagram app secret; the server accepts either secret.
+4. Permissions requested: `instagram_business_basic`, `instagram_business_manage_messages`.
+5. The shop's account must be a **Business or Creator** account; personal accounts are refused with an explanation. In the Instagram app, **Settings → Messages and story replies → Message controls → Connected tools → Allow access to messages** must be on.
+6. Tokens last 60 days. A daily job (03:15 IST) renews any that expire within 10 days; a failure flags the card **Action required**.
+
+Instagram accounts connected earlier through a pasted Page token keep working; their card asks the shop to reconnect with Instagram Login.
+
+**Needs approval:** **Advanced Access** to both permissions through App Review, and **Business Verification**.
+
+### 6. Messaging windows
+
+| Channel | Free-form replies allowed | After that |
+|---|---|---|
+| WhatsApp | 24 h after the customer's last message | Approved templates only (the inbox swaps the reply box for **Send a template**) |
+| Messenger, Instagram | 24 h | Nothing, unless **Human Agent** is approved: then up to 7 days, tagged `HUMAN_AGENT` (set `META_HUMAN_AGENT_TAG=true`) |
+
+ChatShop checks the window before calling Meta, so the shop sees why a reply can't go out instead of a raw Meta error. **Human Agent** is requested in App Review.
+
+### 7. Development vs. Live mode
+
+- In **Development** mode only people with a role on the app (admins, developers, testers) can connect accounts. That's enough to test every flow end to end with your own number, Page and Instagram account.
+- **Live** mode, for other businesses, needs Business Verification, the app details from step 1, and App Review approval for every permission above.
+
+### 8. Production checklist
+
+- HTTPS for both the API (`PUBLIC_BASE_URL`) and the dashboard (`FRONTEND_URL`); Meta refuses plain-HTTP callbacks and the JS SDK needs HTTPS.
+- `TOKEN_ENCRYPTION_KEY` set **before** the first shop connects, and backed up with your other secrets.
+- `META_WEBHOOK_SKIP_SIGNATURE` and `ALLOW_MANUAL_CHANNEL_TOKENS` unset or `false`.
+- Background jobs (token refresh, EMI, billing) on one server only: `EMI_CRON=off` on the others.
+- `TRUST_PROXY` set when behind a load balancer, so rate limits apply per visitor.
+
+### Integrations API
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/integrations` | Status of all three channels (no tokens) |
+| `GET /api/integrations/config` | Public settings for the browser SDK (app ID, config ID, version) |
+| `POST /api/integrations/whatsapp/embedded-signup` | Finish WhatsApp sign-up: `{ code, wabaId, phoneNumberId, businessId, coexistence }` |
+| `POST /api/integrations/{facebook,instagram}/authorize` | Start login: returns Meta's dialog URL with a signed one-time `state` |
+| `GET /api/integrations/{facebook,instagram}/callback` | Meta redirects here; redirects on to `<FRONTEND_URL>/integrations/callback` |
+| `GET /api/integrations/facebook/pages` | Pages from the pending login (no Page tokens) |
+| `POST /api/integrations/facebook/pages/:pageId` | Connect that Page |
+| `POST /api/integrations/:platform/check` | Ask Meta whether the connection still works |
+| `POST /api/integrations/:platform/disconnect` | Unsubscribe webhooks and forget the token |
+| `GET /api/integrations/whatsapp/templates` | Approved templates |
+| `GET /api/conversations/:id/window` | Whether a free-form reply can be sent now |
+| `GET /api/conversations/team` | People a chat can be assigned to (owner + this shop's staff) |
+
+The old paste-a-token endpoints (`POST /api/{whatsapp,instagram,facebook}/connect`, `PUT /api/users/{whatsapp,instagram,facebook}-config`) answer `410` unless `ALLOW_MANUAL_CHANNEL_TOKENS=true`. A pasted ID can't be verified, so it could hijack another shop's messages.
+
+## 🤖 WhatsApp AI Business Assistant
+
+Shop owners run their shop by messaging **ChatShop's own WhatsApp number**, in Hindi, English or Hinglish. They can send text, photos (a product, or a handwritten stock list) or voice notes. This is separate from the customer inbox: it has its own webhook, collections, page (**Inbox → WhatsApp Assistant**: Setup, Requests, Changes), and none of it appears in Messages.
+
+### How it works
+
+```
+WhatsApp → /api/assistant-whatsapp/webhook (or the shared /api/whatsapp/webhook, by phone_number_id)
+  → X-Hub-Signature-256 check → 200 to Meta at once → per-sender queue
+  → sender must be a verified, enabled link → de-duplicate by message id → 20 msgs/min limit
+  → text | button | photo (downloaded, type/size checked) | voice note (transcribed)
+  → Confirm/Cancel for a pending action?  → run it once, audit it
+  → otherwise the AI agent: read tools run; the first write tool becomes a confirmation
+  → reply (text, Confirm/Cancel buttons, PDF documents) → activity log
+```
+
+Code: `backend/src/businessAssistant/` (models, link.service, processor, agent, tools, actions, billing, pdf, ai, whatsappClient, jobs, routes).
+
+### Linking a number (OTP)
+
+1. The owner, signed in, enters their WhatsApp number in **Inbox → WhatsApp Assistant → Setup**.
+2. ChatShop sends a 6-digit code from the Assistant number using an approved **authentication template**.
+3. The owner types the code into the dashboard. Linking needs both the ChatShop login and the phone.
+
+Codes are stored as an HMAC (never in plain text) and expire in 5 minutes. There are 5 attempts per code, a 60-second resend cooldown, at most 5 codes per number per hour, and a per-user API rate limit. A number can be verified for only one shop. Every send, failure, link and unlink is written to the assistant audit log.
+
+### What it can do (tools)
+
+| Group | Reads (run at once) | Writes (summary → owner confirms) | Not from WhatsApp |
+|---|---|---|---|
+| Inventory | search_products, list_products, low_stock_products | update_stock, bulk_update_stock (≤ 25, e.g. from a stock-list photo), update_price, add_product | delete_product |
+| Sales | sales_summary (revenue, orders, top products, profit when cost prices exist), pending_payments | | |
+| Billing | send_bill_pdf | create_bill | |
+| Orders | list_orders, find_order | update_order_status | |
+| Customers | search_customers, customer_history | add_customer, update_customer | delete_customer |
+| Reports | business_summary, business_profile, send_report_pdf (sales, low stock, inventory) | | update_business_settings |
+
+Every tool runs for the shop the verified number belongs to, validates its input with zod, and re-checks any id the model passes against that shop. The model never runs queries itself. Owners can switch groups off, or make the assistant read-only.
+
+**Bills** use the shop's billing rules. With EMI & Billing approved, a bill is a GST tax invoice from the same checkout as Billing → New sale: catalog prices, GST split, stock taken in a transaction, and the action's idempotency key. Otherwise it's a paid counter order with stock taken per line, and put back if anything fails. Items sold by IMEI and credit (udhaar) GST sales stay in the dashboard. The bill PDF is sent on WhatsApp.
+
+**Profit** is calculated only from items whose product has a cost price (the new optional `costPrice`, asked for when adding products). The reply says what share of sales it covers, and that expenses aren't recorded.
+
+### Confirmations
+
+A write is saved as a pending action with the exact resolved values (ids, from → to) and shown as a summary with ✅/❌ buttons. It runs only when:
+
+- the owner taps that action's button (the button id names the action), or
+- the owner types a yes word (haan, yes, confirm, ठीक है…) while that action is the last thing the assistant asked about. Any other reply in between clears this, so a later "yes" confirms nothing.
+
+Actions expire after 10 minutes. A new request replaces an older pending one. Settings are re-checked at confirmation time. The status moves `pending → executing` in one atomic update, so a double tap or a re-delivered webhook can't run it twice. Stock and price changes also apply only if the value hasn't changed since the summary.
+
+### Photos and voice notes
+
+- **Photos** (JPEG/PNG/WebP, ≤ 5 MB) are downloaded through the WhatsApp media API (Meta's CDN only, size-capped) and passed to the AI's vision input. It describes only what it can see and asks for price, purchase price and stock. It never invents them. Handwritten lists become a `bulk_update_stock` summary.
+- **Voice notes** (≤ 16 MB) are transcribed by Gemini, which accepts audio directly (Claude doesn't). The transcript then goes through the same pipeline and is shown on the Activity page. They need `GEMINI_API_KEY` whichever provider answers.
+
+### AI provider
+
+`BUSINESS_ASSISTANT_AI_PROVIDER` = `claude` or `gemini`, using the keys ChatShop already has (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`). Business logic only sees a neutral `turn({ system, messages, tools })` interface (`ai.js`). The model is set with `BUSINESS_ASSISTANT_MODEL` / `BUSINESS_ASSISTANT_GEMINI_MODEL`; the cost per message depends on the model you pick. The system prompt treats messages, photos, transcripts, names and tool results as data and tells the model to ignore instructions inside them. The real protection, though, is that tools only touch the verified shop and writes need the owner's confirmation.
+
+### Meta setup for the Assistant number
+
+1. **Number.** In a Meta app (it can be the one from "Meta setup" above), add a WhatsApp number for ChatShop itself under WhatsApp → API Setup. Copy the **Phone number ID** → `BUSINESS_ASSISTANT_PHONE_NUMBER_ID` and the **WhatsApp Business Account ID** → `BUSINESS_ASSISTANT_WABA_ID`. Set `BUSINESS_ASSISTANT_DISPLAY_NUMBER` to the number shown to owners.
+2. **Token.** In Business Settings → System users, create a system user, give it the WhatsApp account with full control, and generate a **permanent token** with `whatsapp_business_messaging` and `whatsapp_business_management`. Put it in `BUSINESS_ASSISTANT_ACCESS_TOKEN`; it never leaves the server.
+3. **Register** the number for the Cloud API (API Setup, or `POST /{phone-number-id}/register` with a 6-digit PIN).
+4. **Webhook.**
+   - Separate Meta app: in its WhatsApp → Configuration, set the callback URL to `<PUBLIC_BASE_URL>/api/assistant-whatsapp/webhook` and the verify token to `BUSINESS_ASSISTANT_VERIFY_TOKEN`, subscribe to **messages**, and set `BUSINESS_ASSISTANT_APP_SECRET` to that app's secret.
+   - Same app as the shops' channels: Meta has one WhatsApp callback per app. Keep `/api/whatsapp/webhook`; ChatShop recognises the Assistant number's `phone_number_id` and hands those messages to the assistant before the customer inbox sees them. Make sure ChatShop's app is subscribed to the Assistant WABA (`POST /{waba-id}/subscribed_apps`).
+5. **OTP template.** In WhatsApp Manager → Message templates, create an **Authentication** template with the *Copy code* button (Meta supplies the text). Once it's approved, set `BUSINESS_ASSISTANT_OTP_TEMPLATE` to its name and `BUSINESS_ASSISTANT_OTP_TEMPLATE_LANG` to its language code.
+6. **Production.** The number needs a verified business (display name approved) and enough messaging limit for your shop owners. Business verification raises the limits. Free-form replies only work within 24 hours of the owner's last message, which is always true when answering them. Proactive messages (the 9 PM summary, the 10 AM low-stock alert) are sent only inside that window; sending them every day regardless would need approved utility templates, which aren't implemented.
+
+### API
+
+| Method & path | What it does |
+|---|---|
+| `GET/POST /api/assistant-whatsapp/webhook` | Meta verification / incoming messages (signature checked) |
+| `GET /api/business-assistant` | Link status, settings, AI availability |
+| `POST /api/business-assistant/link/request-otp` | `{ phone }` → sends the code |
+| `POST /api/business-assistant/link/verify` | `{ code }` → links the number |
+| `POST /api/business-assistant/unlink` | Unlink |
+| `PUT /api/business-assistant/settings` | `assistantEnabled`, `preferredLanguage`, `allowWrites`, `allowedOperations`, `notifications` |
+| `GET /api/business-assistant/activity` | Requests with intent, tools, action and reply (`?before=` for older) |
+| `GET /api/business-assistant/audit` | Changes made and link history |
+| `GET /api/business-assistant/pending` | Actions waiting for confirmation |
+
+Collections: `assistantconnections` (unique verified number), `assistantconversations`, `assistantmessages` (unique WhatsApp message id), `pendingassistantactions` (unique idempotency key, TTL), `assistantauditlogs`.
+
+### Known limits
+
+- The background queue, the per-number rate limit and the "not linked" reply throttle live in memory on one server. Across several servers, route the webhook to one instance, or move them to Redis or a job queue.
+- Templates for proactive notifications, IMEI items, credit GST sales, deletions and business settings are dashboard-only.
+- Stock changes are recorded in the assistant audit log; ChatShop has no general stock-movement ledger for changes made in the dashboard.
+- Tested with Meta and the AI faked (`tests/businessAssistant*.test.js`). The real model's answers, the GST-invoice bill path and live Meta delivery need checking on a test number before launch.
 
 ## 📈 Future Enhancements
 
 - [ ] AI auto-replies (preferences already saved in Settings → AI replies)
 - [ ] Online checkout and payment links (Razorpay)
-- [ ] WhatsApp message templates for replies outside the 24-hour window
-- [ ] Team members and inbox assignment
+- [ ] WhatsApp templates with media headers and dynamic buttons
+- [ ] Import WhatsApp Business App history for coexistence numbers
+- [ ] Several numbers / Pages / Instagram accounts per shop
 - [ ] Mobile app (React Native)
 
 ## 🐛 Known Issues
@@ -456,7 +656,7 @@ cd backend
 npm test
 ```
 
-It covers the messaging pipeline (inbound save, de-duplication, signature check, send/deliver/read statuses, retry, socket.io push), all three password flows, and the dashboard/analytics report.
+It covers the messaging pipeline (inbound save, de-duplication, signature check, send/deliver/read statuses, retry, socket.io push), Meta channel connections with every Meta call faked (`tests/integrations.test.js`: sign-in flows, state replay protection, token encryption, tenant isolation, the 24-hour window, templates, token refresh), all three password flows, and the dashboard/analytics report.
 
 ### Lint Code
 

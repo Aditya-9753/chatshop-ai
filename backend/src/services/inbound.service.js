@@ -3,6 +3,7 @@ const Customer = require("../models/Customer.model");
 const User = require("../models/User.model");
 const conversationService = require("./conversation.service");
 const messageEvents = require("./messageEvents");
+const health = require("../integrations/health");
 
 // Outgoing statuses only move forward: a late "delivered" webhook must not
 // overwrite "read". "failed" can only replace queued or sent.
@@ -37,13 +38,16 @@ class InboundService {
     }
 
     if (!customer) {
-      const resolvedName = name || (resolveName && (await resolveName())) || null;
+      // resolveName may return a name, or { name, profilePicture }
+      const resolved = !name && resolveName ? await resolveName() : null;
+      const resolvedName = name || (typeof resolved === "string" ? resolved : resolved?.name) || null;
       customer = await Customer.create({
         userId: user._id,
         platform,
         platformId,
         phone: platform === "whatsapp" ? `+${platformId}` : undefined,
         name: resolvedName || (platform === "whatsapp" ? `+${platformId}` : "Unknown"),
+        profilePicture: typeof resolved === "object" ? resolved?.profilePicture || undefined : undefined,
       });
 
       await User.findByIdAndUpdate(user._id, { $inc: { "stats.totalCustomers": 1 } });
@@ -108,6 +112,8 @@ class InboundService {
     });
 
     await messageEvents.emitNewMessage(message, updatedConversation);
+    // Meta delivered a webhook for this account: the connection is alive
+    health.recordSuccess(user._id, platform);
     return message;
   }
 

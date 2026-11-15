@@ -19,13 +19,14 @@ class FacebookAPI {
   }
 
   // Send text message
-  async sendTextMessage(accessToken, recipientId, text) {
+  async sendTextMessage(accessToken, recipientId, text, { tag } = {}) {
     try {
       const response = await axios.post(
         `${FACEBOOK_API_URL}/me/messages`,
         {
           recipient: { id: recipientId },
           message: { text },
+          ...(tag ? { messaging_type: "MESSAGE_TAG", tag } : { messaging_type: "RESPONSE" }),
         },
         {
           params: { access_token: accessToken },
@@ -33,13 +34,13 @@ class FacebookAPI {
       );
       return response.data;
     } catch (error) {
-      console.error("Facebook API Error:", error.response?.data || error);
+      console.error("Facebook API Error:", error.response?.data || error.message);
       throw toMetaError(error, "Failed to send message");
     }
   }
 
   // Send media message (image, video, audio, file)
-  async sendMediaMessage(accessToken, recipientId, type, mediaUrl) {
+  async sendMediaMessage(accessToken, recipientId, type, mediaUrl, { tag } = {}) {
     try {
       const attachmentType = type === "document" ? "file" : type;
       const response = await axios.post(
@@ -55,6 +56,7 @@ class FacebookAPI {
               },
             },
           },
+          ...(tag ? { messaging_type: "MESSAGE_TAG", tag } : { messaging_type: "RESPONSE" }),
         },
         {
           params: { access_token: accessToken },
@@ -62,7 +64,7 @@ class FacebookAPI {
       );
       return response.data;
     } catch (error) {
-      console.error("Facebook API Error:", error.response?.data || error);
+      console.error("Facebook API Error:", error.response?.data || error.message);
       throw toMetaError(error, "Failed to send media");
     }
   }
@@ -78,7 +80,7 @@ class FacebookAPI {
       });
       return response.data;
     } catch (error) {
-      console.error("Facebook API Error:", error.response?.data || error);
+      console.error("Facebook API Error:", error.response?.data || error.message);
       throw new Error("Failed to fetch user info");
     }
   }
@@ -105,7 +107,7 @@ class FacebookAPI {
       );
       return response.data;
     } catch (error) {
-      console.error("Facebook API Error:", error.response?.data || error);
+      console.error("Facebook API Error:", error.response?.data || error.message);
       throw toMetaError(error, "Failed to send quick replies");
     }
   }
@@ -138,7 +140,7 @@ class FacebookAPI {
       );
       return response.data;
     } catch (error) {
-      console.error("Facebook API Error:", error.response?.data || error);
+      console.error("Facebook API Error:", error.response?.data || error.message);
       throw toMetaError(error, "Failed to send button template");
     }
   }

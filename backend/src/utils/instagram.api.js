@@ -4,15 +4,19 @@ const { GRAPH_API_URL: INSTAGRAM_API_URL, toMetaError } = require("./meta");
 
 class InstagramAPI {
   // Send message via Instagram Graph API
+  // baseUrl: graph.instagram.com for accounts connected with Instagram Login,
+  // graph.facebook.com (default) for older Page-linked connections.
+  // tag: "HUMAN_AGENT" to reply after the 24-hour window (see messagingWindow).
   async sendMessage(data) {
-    const { accessToken, recipientId, message } = data;
+    const { accessToken, recipientId, message, baseUrl = INSTAGRAM_API_URL, tag } = data;
 
     try {
       const response = await axios.post(
-        `${INSTAGRAM_API_URL}/me/messages`,
+        `${baseUrl}/me/messages`,
         {
           recipient: { id: recipientId },
           message: { text: message },
+          ...(tag && { messaging_type: "MESSAGE_TAG", tag }),
         },
         {
           headers: {
@@ -37,7 +41,8 @@ class InstagramAPI {
     accessToken,
     recipientId,
     mediaUrl,
-    mediaType = "image"
+    mediaType = "image",
+    { baseUrl = INSTAGRAM_API_URL, tag } = {}
   ) {
     try {
       const messageData = {
@@ -50,10 +55,11 @@ class InstagramAPI {
             },
           },
         },
+        ...(tag && { messaging_type: "MESSAGE_TAG", tag }),
       };
 
       const response = await axios.post(
-        `${INSTAGRAM_API_URL}/me/messages`,
+        `${baseUrl}/me/messages`,
         messageData,
         {
           headers: {
@@ -74,12 +80,10 @@ class InstagramAPI {
   }
 
   // Get user profile
-  async getUserProfile(userId, accessToken) {
+  async getUserProfile(userId, accessToken, { baseUrl = INSTAGRAM_API_URL, fields = "id,username,name,profile_picture_url" } = {}) {
     try {
-      const response = await axios.get(`${INSTAGRAM_API_URL}/${userId}`, {
-        params: {
-          fields: "id,username,name,profile_picture_url",
-        },
+      const response = await axios.get(`${baseUrl}/${userId}`, {
+        params: { fields },
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },

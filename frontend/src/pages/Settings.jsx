@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { CreditCard, Lock, MessageSquare, Sparkles, User, Users } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { CreditCard, Lock, Plug, Sparkles, User, Users } from "lucide-react";
 import api from "../services/api.service";
 import { API_ENDPOINTS } from "../config/api.config";
 import { Card, cn, ErrorState, PageHeader, Skeleton } from "../components/ui";
@@ -11,7 +11,7 @@ import PlanBilling from "../features/settings/PlanBilling";
 
 const SECTIONS = [
   { value: "profile", label: "Profile", icon: User, component: ProfileSettings },
-  { value: "channels", label: "Channels", icon: MessageSquare, component: ChannelSettings },
+  { value: "channels", label: "Integrations", icon: Plug, component: ChannelSettings },
   { value: "ai", label: "AI replies", icon: Sparkles, component: AiSettings },
   { value: "billing", label: "Plan & billing", icon: CreditCard, component: PlanBilling },
   { value: "team", label: "Team", icon: Users, component: TeamSettings },
@@ -24,6 +24,8 @@ const Settings = () => {
   const [error, setError] = useState(null);
 
   const active = SECTIONS.find((s) => s.value === params.get("tab")) || SECTIONS[0];
+  // The WhatsApp Assistant moved to Inbox → WhatsApp Assistant
+  const movedToAssistant = params.get("tab") === "assistant";
   const Section = active.component;
 
   const load = useCallback(async () => {
@@ -40,9 +42,11 @@ const Settings = () => {
     load();
   }, [load]);
 
+  if (movedToAssistant) return <Navigate to="/dashboard/assistant" replace />;
+
   return (
     <div>
-      <PageHeader title="Settings" description="Your profile, channels, plan and security." />
+      <PageHeader title="Settings" description="Your profile, integrations, plan and security." />
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:w-52 lg:shrink-0">
           <ul className="flex gap-1 overflow-x-auto scrollbar-none lg:flex-col">

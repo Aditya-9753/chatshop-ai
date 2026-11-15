@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Inbox, Radio, Search } from "lucide-react";
 import { Avatar, Button, cn, EmptyState, ErrorState, Skeleton, Tabs } from "../../components/ui";
 import { formatRelative } from "../../utils/format";
+import { useAuth } from "../../context/AuthContext";
 
 const CHANNEL_FILTERS = [
   { value: "all", label: "All channels" },
@@ -60,6 +61,9 @@ export default function ConversationList({ conversations, loading, error, onRetr
   const [query, setQuery] = useState("");
   const [view, setView] = useState("all");
   const [channel, setChannel] = useState("all");
+  const { user } = useAuth();
+  const me = String(user?._id || user?.id || "");
+  const assigneeOf = (c) => String(c.assignedTo?._id || c.assignedTo || "");
 
   const unreadTotal = conversations.filter((c) => c.unreadCount > 0).length;
 
@@ -68,6 +72,7 @@ export default function ConversationList({ conversations, loading, error, onRetr
     return conversations.filter((c) => {
       const customer = c.customerId || {};
       if (view === "unread" && !(c.unreadCount > 0)) return false;
+      if (view === "mine" && assigneeOf(c) !== me) return false;
       if (view === "closed" ? c.status !== "closed" : view !== "all" && c.status === "closed") return false;
       if (channel !== "all" && c.platform !== channel) return false;
       if (!q) return true;
@@ -77,7 +82,7 @@ export default function ConversationList({ conversations, loading, error, onRetr
         (c.lastMessage?.content || "").toLowerCase().includes(q)
       );
     });
-  }, [conversations, query, view, channel]);
+  }, [conversations, query, view, channel, me]);
 
   return (
     <div className="flex h-full flex-col">
@@ -122,6 +127,7 @@ export default function ConversationList({ conversations, loading, error, onRetr
           tabs={[
             { value: "all", label: "All" },
             { value: "unread", label: "Unread", count: unreadTotal || undefined },
+            { value: "mine", label: "Mine" },
             { value: "closed", label: "Closed" },
           ]}
         />

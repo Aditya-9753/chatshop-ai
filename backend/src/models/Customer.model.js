@@ -23,6 +23,14 @@ const customerSchema = new mongoose.Schema(
       required: true,
     },
     platformId: String, // WhatsApp/Instagram/Facebook User ID
+    // Profile photo where the platform shares one (Messenger, Instagram)
+    profilePicture: String,
+    // Where this person is in the sales funnel, set from the inbox
+    leadStatus: {
+      type: String,
+      enum: ["new", "contacted", "qualified", "won", "lost"],
+      default: "new",
+    },
     tags: [String],
     notes: String,
     lastMessageDate: Date,

@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Mic, Package, Paperclip, Search, Send, Square, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, Clock, FileText, Mic, Package, Paperclip, Search, Send, Square, Trash2, Zap } from "lucide-react";
 import productService from "../../services/product.service";
+import messageService from "../../services/message.service";
+import TemplatePicker from "./TemplatePicker";
 import { assetUrl } from "../../config/api.config";
 import { toast } from "../../components/Toast";
 import {
@@ -18,7 +20,7 @@ import {
   Skeleton,
   Tooltip,
 } from "../../components/ui";
-import { formatCurrency } from "../../utils/format";
+import { formatCurrency, formatDateTime, formatTime } from "../../utils/format";
 import { QUICK_REPLIES } from "./quickReplies";
 import useVoiceRecorder from "./useVoiceRecorder";
 
@@ -87,17 +89,53 @@ function ProductPicker({ open, onOpenChange, onPick }) {
 
 const CHANNEL_NAMES = { whatsapp: "WhatsApp", instagram: "Instagram", facebook: "Facebook Messenger" };
 
-export default function Composer({ conversation, lastIncomingAt, disabledReason, channelOffline, onSendText, onSendFile, onSendVoice, onSendProduct }) {
+// Meta's messaging window for this chat, as the server sees it. Refreshed
+// when a new customer message arrives (lastIncomingAt changes).
+function useMessagingWindow(conversation, lastIncomingAt) {
+  const [info, setInfo] = useState(null);
+  const isDraft = String(conversation._id).startsWith("draft-");
+
+  useEffect(() => {
+    // A chat the shop is starting: the customer hasn't written yet
+    if (isDraft) {
+      setInfo({ open: false, templatesOnly: conversation.platform === "whatsapp", neverWrote: true });
+      return undefined;
+    }
+    let alive = true;
+    messageService
+      .getConversationWindow(conversation._id)
+      .then((res) => alive && setInfo(res.data))
+      .catch(() => alive && setInfo(null)); // fall back to the local estimate below
+    return () => {
+      alive = false;
+    };
+  }, [conversation._id, conversation.platform, isDraft, lastIncomingAt]);
+
+  if (info) {
+    // The window can close while the chat is open
+    const stillOpen = info.open && (!info.closesAt || new Date(info.closesAt) > new Date());
+    return { ...info, open: stillOpen, neverWrote: info.neverWrote || !info.lastIncomingAt };
+  }
+  // Server unreachable: estimate from the messages on screen
+  if (lastIncomingAt && Date.now() - new Date(lastIncomingAt).getTime() > DAY_MS) {
+    return { open: false, templatesOnly: conversation.platform === "whatsapp", estimated: true };
+  }
+  return { open: true };
+}
+
+export default function Composer({ conversation, lastIncomingAt, disabledReason, channelOffline, onSendText, onSendFile, onSendVoice, onSendProduct, onSendTemplate }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const fileRef = useRef(null);
   const textRef = useRef(null);
   const recorder = useVoiceRecorder();
 
-  // WhatsApp only allows free-form replies within 24h of the customer's last message
-  const outsideWindow =
-    conversation.platform === "whatsapp" && lastIncomingAt && Date.now() - new Date(lastIncomingAt).getTime() > DAY_MS;
+  const messagingWindow = useMessagingWindow(conversation, lastIncomingAt);
+  const isWhatsApp = conversation.platform === "whatsapp";
+  const closesSoon =
+    messagingWindow.open && messagingWindow.closesAt && new Date(messagingWindow.closesAt) - Date.now() < 2 * 60 * 60 * 1000;
 
   useEffect(() => {
     setText("");
@@ -165,21 +203,43 @@ export default function Composer({ conversation, lastIncomingAt, disabledReason,
           <span>
             {CHANNEL_NAMES[conversation.platform] || "This channel"} isn't connected, so replies won't reach this customer.{" "}
             <Link to="/dashboard/settings?tab=channels" className="font-medium underline underline-offset-2">
-              Connect it in Settings → Channels
+              Connect it in Settings → Integrations
             </Link>
             , then use Retry on unsent messages.
           </span>
         </p>
       )}
-      {outsideWindow && (
-        <p className="mb-2 flex items-start gap-1.5 text-xs text-warning-fg">
-          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          More than 24 hours since this customer's last message. WhatsApp may reject free-form replies until they
-          message again.
+      {messagingWindow.open && messagingWindow.tag === "HUMAN_AGENT" && (
+        <p className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted">
+          <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Over 24 hours since their last message: replies go out as a human agent until {formatDateTime(messagingWindow.closesAt)}.
+        </p>
+      )}
+      {closesSoon && !messagingWindow.tag && (
+        <p className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted">
+          <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          The 24-hour reply window closes at {formatTime(messagingWindow.closesAt)}.
         </p>
       )}
 
-      {recorder.recording ? (
+      {!messagingWindow.open ? (
+        // Meta won't deliver a free-form message now: say why and offer what works
+        <div className="flex flex-col gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2.5 text-caption text-warning-fg sm:flex-row sm:items-center">
+          <AlertTriangle className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+          <span className="flex-1">
+            {isWhatsApp
+              ? messagingWindow.neverWrote
+                ? "This customer hasn't messaged you on WhatsApp yet, so WhatsApp only allows an approved template to start the chat."
+                : "It's been over 24 hours since this customer's last message. WhatsApp only allows an approved template until they reply."
+              : `${CHANNEL_NAMES[conversation.platform] || "This channel"} only allows replies within 24 hours of the customer's last message. You can reply as soon as they write again.`}
+          </span>
+          {isWhatsApp && onSendTemplate && (
+            <Button size="sm" icon={FileText} onClick={() => setTemplatesOpen(true)} disabled={channelOffline}>
+              Send a template
+            </Button>
+          )}
+        </div>
+      ) : recorder.recording ? (
         <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 px-3 py-2">
           <span className="h-2 w-2 animate-pulse rounded-full bg-danger" aria-hidden="true" />
           <span className="flex-1 text-sm tabular-nums text-fg" aria-live="polite">
@@ -240,6 +300,11 @@ export default function Composer({ conversation, lastIncomingAt, disabledReason,
           <Tooltip content="Send a product">
             <Button variant="ghost" size="icon-sm" icon={Package} onClick={() => setProductsOpen(true)} aria-label="Send a product" />
           </Tooltip>
+          {isWhatsApp && onSendTemplate && (
+            <Tooltip content="Send a template">
+              <Button variant="ghost" size="icon-sm" icon={FileText} onClick={() => setTemplatesOpen(true)} aria-label="Send a WhatsApp template" />
+            </Tooltip>
+          )}
           {text.trim() ? (
             <Button size="icon-sm" icon={Send} onClick={send} loading={sending} aria-label="Send message" />
           ) : (
@@ -258,6 +323,15 @@ export default function Composer({ conversation, lastIncomingAt, disabledReason,
             </Tooltip>
           )}
         </div>
+      )}
+
+      {isWhatsApp && onSendTemplate && (
+        <TemplatePicker
+          open={templatesOpen}
+          onOpenChange={setTemplatesOpen}
+          customerName={conversation.customerId?.name}
+          onSend={(template) => run(() => onSendTemplate(template))}
+        />
       )}
 
       <ProductPicker

@@ -14,6 +14,7 @@ import { billingPathAllowed } from "./layouts/navigation";
 const DashboardLayout = lazy(() => import("./layouts/DashboardLayout"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const Login = lazy(() => import("./pages/Login"));
+const IntegrationCallback = lazy(() => import("./pages/IntegrationCallback"));
 const Register = lazy(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -24,6 +25,7 @@ const Orders = lazy(() => import("./pages/Orders"));
 const Messages = lazy(() => import("./pages/Messages"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const Settings = lazy(() => import("./pages/Settings"));
+const AssistantActivity = lazy(() => import("./pages/AssistantActivity"));
 
 // EMI & billing
 const BillingOverview = lazy(() => import("./pages/billing/BillingOverview"));
@@ -66,6 +68,8 @@ function App() {
 
                     {/* Admin Routes */}
                     <Route path="/admin/login" element={<AdminLogin />} />
+                    {/* Meta login popups for Settings → Integrations land here */}
+                    <Route path="/integrations/callback" element={<IntegrationCallback />} />
                     <Route
                       path="/admin/dashboard"
                       element={
@@ -92,6 +96,8 @@ function App() {
                         <Route path="orders" element={<Orders />} />
                         <Route path="analytics" element={<Analytics />} />
                         <Route path="settings" element={<Settings />} />
+                        <Route path="assistant" element={<AssistantActivity />} />
+                        <Route path="assistant-activity" element={<Navigate to="/dashboard/assistant?tab=requests" replace />} />
                         {/* Profile now lives in Settings */}
                         <Route path="profile" element={<Navigate to="/dashboard/settings?tab=profile" replace />} />
 

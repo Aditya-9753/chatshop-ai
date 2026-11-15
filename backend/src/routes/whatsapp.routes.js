@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const { verifyMetaSignature } = require("../middleware/webhookSignature.middleware");
 const { protect, checkSubscription } = require("../middleware/auth.middleware");
+const { manualTokensGate } = require("../middleware/manualTokens.middleware");
 const {
   connectWhatsApp,
   disconnectWhatsApp,
@@ -13,7 +14,7 @@ const {
 // @route   POST /api/whatsapp/connect
 // @desc    Connect WhatsApp Business account
 // @access  Private
-router.post("/connect", protect, checkSubscription, connectWhatsApp);
+router.post("/connect", protect, manualTokensGate, checkSubscription, connectWhatsApp);
 
 // @route   POST /api/whatsapp/disconnect
 // @desc    Disconnect WhatsApp Business account

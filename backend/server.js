@@ -11,6 +11,8 @@ realtime.init(server);
 
 require("./src/emi/jobs").startEmiJobs();
 require("./src/billing/jobs").startBillingJobs();
+require("./src/integrations/jobs").startIntegrationJobs();
+require("./src/businessAssistant/jobs").startAssistantJobs();
 
 server.listen(PORT, () => {
   console.log(`✅ Server running on http://localhost:${PORT}`);

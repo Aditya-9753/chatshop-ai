@@ -65,6 +65,12 @@ const messageSchema = new mongoose.Schema(
         name: String,
         address: String,
       },
+      // WhatsApp template messages: what was sent, so a failed one can be retried
+      template: {
+        name: String,
+        language: String,
+        params: [String], // body variables {{1}}, {{2}}...
+      },
     },
 
     // --- CONTEXT & THREADING (Industry Standard) ---

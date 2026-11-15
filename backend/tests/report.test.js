@@ -7,7 +7,10 @@ let app, owner, Customer, Order, Message, Product, Conversation;
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const ago = (ms) => new Date(Date.now() - ms);
+// One clock reading for all seeded data: reading it per call lets a
+// millisecond tick between a message and its reply skew response times
+const NOW = Date.now();
+const ago = (ms) => new Date(NOW - ms);
 
 before(async () => {
   app = await startApp("chatshop-test-report");

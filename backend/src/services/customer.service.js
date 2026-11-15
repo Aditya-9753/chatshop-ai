@@ -90,13 +90,14 @@ class CustomerService {
       throw new Error("Customer not found");
     }
 
-    const { name, email, phone, tags, notes } = updateData;
+    const { name, email, phone, tags, notes, leadStatus } = updateData;
 
     if (name) customer.name = name;
     if (email !== undefined) customer.email = email;
     if (phone !== undefined) customer.phone = phone;
     if (tags) customer.tags = tags;
     if (notes) customer.notes = notes;
+    if (leadStatus !== undefined) customer.leadStatus = leadStatus; // validated by the schema enum
 
     await customer.save();
     return customer;
