@@ -58,7 +58,7 @@ exports.getMessageAnalytics = async (req, res) => {
 // @route   GET /api/analytics/overview?tz=Asia/Kolkata
 exports.getOverview = async (req, res) => {
   try {
-    const overview = await reportService.overview(req.user._id, { tz: req.query.tz });
+    const overview = await reportService.overview(req.user._id, { tz: req.query.tz, days: req.query.days });
     return ResponseHandler.success(res, overview);
   } catch (error) {
     console.error("Get overview error:", error);

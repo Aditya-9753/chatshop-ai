@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import { Mail, Phone, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import customerService from "../../services/customer.service";
 import orderService from "../../services/order.service";
+import messageService from "../../services/message.service";
+import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../components/Toast";
-import { Avatar, Button, ChannelBadge, SectionLabel, Skeleton, StatusPill } from "../../components/ui";
+import { Avatar, Button, ChannelBadge, SectionLabel, Select, Skeleton, StatusPill } from "../../components/ui";
 import { formatCurrency, formatDate, formatRelative } from "../../utils/format";
 
 const OPEN_ORDER_STATUSES = ["pending", "confirmed", "processing", "shipped"];
@@ -153,7 +155,73 @@ export function Notes({ customerId }) {
   );
 }
 
-export default function CustomerPanel({ customerId, platform, onClose }) {
+const LEAD_STATUSES = [
+  { value: "new", label: "New lead" },
+  { value: "contacted", label: "Contacted" },
+  { value: "qualified", label: "Qualified" },
+  { value: "won", label: "Won (customer)" },
+  { value: "lost", label: "Lost" },
+];
+
+// Lead status (on the customer) and who handles this chat (on the conversation)
+function Ownership({ customer, onCustomerChange, conversation, onConversationChange }) {
+  const toast = useToast();
+  const { user } = useAuth();
+  const [team, setTeam] = useState(null);
+  const draft = !conversation || String(conversation._id).startsWith("draft-");
+
+  useEffect(() => {
+    messageService
+      .getTeam()
+      .then((res) => setTeam(res.data || []))
+      .catch(() => setTeam([]));
+  }, []);
+
+  const setLead = async (leadStatus) => {
+    try {
+      const res = await customerService.updateCustomer(customer._id, { leadStatus });
+      onCustomerChange(res.data);
+    } catch (err) {
+      toast.error(err.message || "Couldn't update the lead status");
+    }
+  };
+
+  const assign = async (assignedTo) => {
+    try {
+      const res = await messageService.assignConversation(conversation._id, assignedTo || null);
+      onConversationChange?.({ ...conversation, assignedTo: res.data.assignedTo });
+    } catch (err) {
+      toast.error(err.message || "Couldn't assign the chat");
+    }
+  };
+
+  const me = String(user?._id || user?.id || "");
+  const assignee = conversation?.assignedTo?._id || conversation?.assignedTo || "";
+
+  return (
+    <section className="flex flex-col gap-3">
+      <Select label="Lead status" value={customer.leadStatus || "new"} onChange={(e) => setLead(e.target.value)} options={LEAD_STATUSES} />
+      {!draft && (
+        <Select
+          label="Assigned to"
+          value={String(assignee)}
+          onChange={(e) => assign(e.target.value)}
+          disabled={team === null}
+          hint={team && team.length <= 1 ? "Add staff in EMI & Billing → Staff to share chats." : undefined}
+        >
+          <option value="">Unassigned</option>
+          {(team || []).map((member) => (
+            <option key={member._id} value={member._id}>
+              {String(member._id) === me ? `${member.name} (you)` : member.name}
+            </option>
+          ))}
+        </Select>
+      )}
+    </section>
+  );
+}
+
+export default function CustomerPanel({ customerId, platform, onClose, conversation, onConversationChange }) {
   const [customer, setCustomer] = useState(null);
   const [orders, setOrders] = useState(null);
 
@@ -191,7 +259,7 @@ export default function CustomerPanel({ customerId, platform, onClose }) {
     <div className="flex flex-col gap-6 p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar name={customer.name} size="lg" />
+          <Avatar name={customer.name} src={customer.profilePicture} size="lg" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-fg">{customer.name}</p>
             <ChannelBadge platform={customer.platform || platform} className="mt-1" />
@@ -225,6 +293,8 @@ export default function CustomerPanel({ customerId, platform, onClose }) {
         )}
         <p className="text-fg-muted">Customer since {formatDate(customer.createdAt)}</p>
       </section>
+
+      <Ownership customer={customer} onCustomerChange={setCustomer} conversation={conversation} onConversationChange={onConversationChange} />
 
       <Tags customer={customer} onChange={setCustomer} />
 

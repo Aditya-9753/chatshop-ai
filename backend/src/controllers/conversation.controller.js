@@ -1,5 +1,7 @@
 const conversationService = require("../services/conversation.service");
 const ResponseHandler = require("../utils/response.handler");
+const Conversation = require("../models/Conversation.model");
+const { windowFor } = require("../services/messagingWindow");
 
 /**
  * @desc    Get all conversations for inbox
@@ -71,6 +73,31 @@ exports.updateStatus = async (req, res) => {
  * @route   PUT /api/conversations/:id/assign
  * @access  Private
  */
+// @desc    People chats can be assigned to (owner + this shop's staff)
+// @route   GET /api/conversations/team
+exports.getTeam = async (req, res) => {
+  try {
+    return ResponseHandler.success(res, await conversationService.team(req.user._id));
+  } catch (error) {
+    console.error("Get team error:", error);
+    return ResponseHandler.error(res, error.message);
+  }
+};
+
+// @desc    Whether a free-form reply can be sent now (Meta's 24-hour window)
+// @route   GET /api/conversations/:id/window
+exports.getWindow = async (req, res) => {
+  try {
+    const conversation = await Conversation.findOne({ _id: req.params.id, userId: req.user._id }).select("customerId platform").lean();
+    if (!conversation) return ResponseHandler.notFound(res, "Conversation not found");
+    const window = await windowFor(req.user._id, conversation.customerId, conversation.platform);
+    return ResponseHandler.success(res, { ...window, platform: conversation.platform });
+  } catch (error) {
+    console.error("Get window error:", error);
+    return ResponseHandler.notFound(res, "Conversation not found");
+  }
+};
+
 exports.assignConversation = async (req, res) => {
   try {
     const { assignedTo } = req.body;
@@ -86,7 +113,8 @@ exports.assignConversation = async (req, res) => {
     );
   } catch (error) {
     console.error("Assign conversation error:", error);
-    return ResponseHandler.notFound(res, error.message);
+    // Picking someone outside the team is the caller's mistake, not "not found"
+    return /team/.test(error.message) ? ResponseHandler.badRequest(res, error.message) : ResponseHandler.notFound(res, error.message);
   }
 };
 

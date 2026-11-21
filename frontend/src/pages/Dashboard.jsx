@@ -9,6 +9,13 @@ import { ChannelStatus, NeedsAttention, OnboardingChecklist } from "../features/
 import { QuickActionsCard, RecentActivity, UpgradeCard } from "../features/dashboard/ShopWidgets";
 import { formatCurrency, formatCurrencyCompact, formatDuration, formatNumber, percentChange } from "../utils/format";
 
+const RANGES = [
+  { days: 7, label: "7D", long: "last 7 days" },
+  { days: 30, label: "30D", long: "last 30 days" },
+  { days: 90, label: "90D", long: "last 90 days" },
+  { days: 365, label: "1Y", long: "last year" },
+];
+
 const greeting = () => {
   const hour = new Date().getHours();
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -18,7 +25,7 @@ const greeting = () => {
 const revenueSummary = (data) => {
   const stats = seriesStats(data.series, "revenue");
   return [
-    { label: "Total", value: formatCurrency(stats.total), delta: percentChange(data.kpis.revenue.current, data.kpis.revenue.previous), note: "vs previous 7 days" },
+    { label: "Total", value: formatCurrency(stats.total), delta: percentChange(data.kpis.revenue.current, data.kpis.revenue.previous), note: "vs previous period" },
     { label: "Daily average", value: formatCurrency(stats.average) },
     { label: "Best day", value: stats.bestDay ? formatCurrency(stats.bestDay.value) : "—", note: stats.bestDay?.date },
   ];
@@ -44,16 +51,18 @@ const Dashboard = () => {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [days, setDays] = useState(7);
+  const rangeLabel = RANGES.find((r) => r.days === days)?.long || `last ${days} days`;
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const response = await analyticsService.getOverview();
+      const response = await analyticsService.getOverview(days);
       setData(response.data);
     } catch (err) {
       setError(err.message || "Please try again.");
     }
-  }, []);
+  }, [days]);
 
   useEffect(() => {
     load();
@@ -67,9 +76,21 @@ const Dashboard = () => {
     <div>
       <PageHeader
         title={`${greeting()}, ${user?.name?.split(" ")[0] || "there"}`}
-        description={`Here's how ${shopName || "your shop"} did in the last 7 days.`}
+        description={`Here's how ${shopName || "your shop"} did in the ${rangeLabel}.`}
         actions={
           <>
+            <div className="flex items-center rounded-lg border border-white/10 p-0.5">
+              {RANGES.map((r) => (
+                <button
+                  key={r.days}
+                  type="button"
+                  onClick={() => setDays(r.days)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${days === r.days ? "bg-indigo-500 text-white" : "opacity-70 hover:opacity-100"}`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
             <Button as={Link} to="/dashboard/messages" variant="secondary" icon={MessageSquare}>
               Open inbox
             </Button>
@@ -135,7 +156,7 @@ const Dashboard = () => {
             <div className="flex flex-col gap-6 lg:col-span-2">
               <ChartCard
                 title="Revenue per day"
-                description="Paid orders, excluding cancelled, for the last 7 days"
+                description={`Paid orders, excluding cancelled, for the ${rangeLabel}`}
                 data={data.series}
                 series={[{ key: "revenue", label: "Revenue", color: "var(--chart-1)" }]}
                 format={(v) => formatCurrency(v)}
@@ -144,7 +165,7 @@ const Dashboard = () => {
                 summary={revenueSummary(data)}
               />
               <Card>
-                <CardHeader title="Messages by channel" description="Last 7 days, both directions" />
+                <CardHeader title="Messages by channel" description={`${rangeLabel[0].toUpperCase()}${rangeLabel.slice(1)}, both directions`} />
                 <CardBody>
                   <ChannelSplit rows={data.channelStats} valueKey="messages" format={formatNumber} />
                 </CardBody>

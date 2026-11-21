@@ -1,6 +1,8 @@
 const User = require("../models/User.model");
 const Customer = require("../models/Customer.model");
 const messageService = require("./message.service");
+const instagramApi = require("../utils/instagram.api");
+const { IG_GRAPH } = require("../integrations/metaGraph");
 
 const ATTACHMENT_TYPES = { image: "image", video: "video", audio: "audio", file: "document" };
 
@@ -111,7 +113,25 @@ class InstagramService {
     await messageService.receiveMessage({
       user,
       platform: "instagram",
-      sender: { platformId: event.sender.id },
+      sender: {
+        platformId: event.sender.id,
+        // Instagram Login accounts can read the sender's name and photo
+        // (User Profile API); only looked up for a new customer
+        resolveName:
+          user.instagramConfig.authType === "instagram_login"
+            ? async () => {
+                try {
+                  const profile = await instagramApi.getUserProfile(event.sender.id, user.instagramConfig.accessToken, {
+                    baseUrl: IG_GRAPH,
+                    fields: "name,username,profile_pic",
+                  });
+                  return { name: profile.name || (profile.username && `@${profile.username}`), profilePicture: profile.profile_pic };
+                } catch {
+                  return "Instagram user";
+                }
+              }
+            : undefined,
+      },
       platformMessageId: event.message.mid,
       type,
       content: {

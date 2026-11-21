@@ -23,6 +23,14 @@ const customerSchema = new mongoose.Schema(
       required: true,
     },
     platformId: String, // WhatsApp/Instagram/Facebook User ID
+    // Profile photo where the platform shares one (Messenger, Instagram)
+    profilePicture: String,
+    // Where this person is in the sales funnel, set from the inbox
+    leadStatus: {
+      type: String,
+      enum: ["new", "contacted", "qualified", "won", "lost"],
+      default: "new",
+    },
     tags: [String],
     notes: String,
     lastMessageDate: Date,
@@ -54,6 +62,11 @@ const customerSchema = new mongoose.Schema(
 );
 
 customerSchema.index({ userId: 1, phone: 1 });
-customerSchema.index({ userId: 1, platform: 1 });
+// Every incoming webhook message looks its sender up by platform ID; this
+// also serves the plain { userId, platform } filter as a prefix
+customerSchema.index({ userId: 1, platform: 1, platformId: 1 });
+// Customers list (latest conversation first) and new-customer counts by date
+customerSchema.index({ userId: 1, lastMessageDate: -1 });
+customerSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Customer", customerSchema);

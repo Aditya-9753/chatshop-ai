@@ -44,6 +44,17 @@ export const assignConversation = async (conversationId, assignedToUserId) => {
   });
 };
 
+// Whether a free-form reply can be sent now (Meta's 24-hour window):
+// { open, closesAt, templatesOnly, tag }
+export const getConversationWindow = async (conversationId) => {
+  return await api.get(`/conversations/${conversationId}/window`);
+};
+
+// People a chat can be assigned to: the owner and the shop's staff
+export const getTeam = async () => {
+  return await api.get("/conversations/team");
+};
+
 /**
  * Add tags to a conversation
  * @param {String} conversationId - The conversation ID
@@ -177,6 +188,8 @@ export default {
   markConversationAsRead,
   updateConversationStatus,
   assignConversation,
+  getConversationWindow,
+  getTeam,
   addConversationTags,
   removeConversationTags,
 

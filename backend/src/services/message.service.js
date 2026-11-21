@@ -68,6 +68,18 @@ class MessageService {
       location: content.location,
     };
 
+    // WhatsApp template: keep what was sent (for retries) and show the
+    // filled-in body text in the chat
+    if (type === "template") {
+      const template = content.template || {};
+      normalizedContent.template = {
+        name: String(template.name || ""),
+        language: String(template.language || ""),
+        params: (template.params || []).map((p) => String(p).slice(0, 1024)).slice(0, 20),
+      };
+      normalizedContent.text = normalizedContent.text || `Template: ${normalizedContent.template.name}`;
+    }
+
     if (!normalizedContent.text && !normalizedContent.mediaUrl && !normalizedContent.location) {
       throw new Error("Message is empty");
     }

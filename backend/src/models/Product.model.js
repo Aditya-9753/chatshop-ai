@@ -18,6 +18,9 @@ const productSchema = new mongoose.Schema(
       required: true,
     },
     comparePrice: Number, // Original price for discounts
+    // What the shop paid per unit (optional). Lets reports show real profit
+    // instead of guessing from revenue.
+    costPrice: { type: Number, min: 0 },
     images: [String],
     category: String,
     sku: String,
@@ -41,5 +44,7 @@ const productSchema = new mongoose.Schema(
 );
 
 productSchema.index({ userId: 1, isActive: 1 });
+// Product list, newest first
+productSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Product", productSchema);

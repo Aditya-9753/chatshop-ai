@@ -151,6 +151,10 @@ const Messages = () => {
     }
   };
 
+  // Assignment changed in the customer panel: keep the list in step
+  const updateConversation = (updated) =>
+    setConversations((list) => list.map((c) => (c._id === updated._id ? { ...c, assignedTo: updated.assignedTo } : c)));
+
   // Every send path ends here; the server answers with sent or failed
   const send = async (payload, conversation = selected) => {
     const response = await messageService.sendMessage({
@@ -298,6 +302,9 @@ const Messages = () => {
               onSendFile={sendFile}
               onSendVoice={sendVoice}
               onSendProduct={sendProduct}
+              onSendTemplate={({ name, language, params, text }) =>
+                sendReporting({ type: "template", content: { text, template: { name, language, params } } })
+              }
             />
           }
         />
@@ -313,14 +320,20 @@ const Messages = () => {
 
       {selected && panelOpen && (
         <aside className="hidden h-full w-80 shrink-0 overflow-y-auto scrollbar-thin border-l border-line bg-surface xl:block">
-          <CustomerPanel customerId={customerIdOf(selected)} platform={selected.platform} onClose={togglePanel} />
+          <CustomerPanel
+            customerId={customerIdOf(selected)}
+            platform={selected.platform}
+            onClose={togglePanel}
+            conversation={selected}
+            onConversationChange={updateConversation}
+          />
         </aside>
       )}
 
       {selected && (
         <Drawer open={panelDrawerOpen} onOpenChange={setPanelDrawerOpen} title="Customer" width="sm:max-w-sm">
           <div className="-m-5">
-            <CustomerPanel customerId={customerIdOf(selected)} platform={selected.platform} />
+            <CustomerPanel customerId={customerIdOf(selected)} platform={selected.platform} conversation={selected} onConversationChange={updateConversation} />
           </div>
         </Drawer>
       )}

@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bot,
   Boxes,
   CheckSquare,
   FileText,
@@ -24,7 +25,11 @@ export const NAV_GROUPS = [
   },
   {
     label: "Inbox",
-    items: [{ name: "Messages", href: "/dashboard/messages", icon: MessageSquare, badge: "unread" }],
+    items: [
+      { name: "Messages", href: "/dashboard/messages", icon: MessageSquare, badge: "unread" },
+      // The owner's own assistant (run the shop from WhatsApp), not customer chats
+      { name: "WhatsApp Assistant", href: "/dashboard/assistant", icon: Bot },
+    ],
   },
   {
     label: "Sales",

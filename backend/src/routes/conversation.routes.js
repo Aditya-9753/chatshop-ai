@@ -11,6 +11,14 @@ router.use(authMiddleware.protect);
 // @access  Private
 router.get("/", conversationController.getConversations);
 
+// @route   GET /api/conversations/team
+// @desc    Team members a chat can be assigned to
+router.get("/team", conversationController.getTeam);
+
+// @route   GET /api/conversations/:id/window
+// @desc    Meta messaging window for this chat (24-hour rule)
+router.get("/:id/window", conversationController.getWindow);
+
 // @route   PUT /api/conversations/:id/read
 // @desc    Mark conversation as read
 // @access  Private

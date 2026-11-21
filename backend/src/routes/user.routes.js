@@ -9,6 +9,7 @@ const { protect, ownerOnly } = require("../middleware/auth.middleware");
 const { superAdminOnly } = require("../middleware/admin.middleware");
 const rateLimit = require("express-rate-limit");
 const upload = require("../middleware/upload.middleware");
+const { manualTokensGate } = require("../middleware/manualTokens.middleware");
 const {
   getProfile,
   updateProfile,
@@ -65,17 +66,17 @@ router.delete("/account", protect, superAdminOnly, ownerOnly, deleteAccount);
 // @route   PUT /api/users/whatsapp-config
 // @desc    Update WhatsApp configuration
 // @access  Private
-router.put("/whatsapp-config", protect, updateWhatsAppConfig);
+router.put("/whatsapp-config", protect, manualTokensGate, updateWhatsAppConfig);
 
 // @route   PUT /api/users/instagram-config
 // @desc    Update Instagram configuration
 // @access  Private
-router.put("/instagram-config", protect, updateInstagramConfig);
+router.put("/instagram-config", protect, manualTokensGate, updateInstagramConfig);
 
 // @route   PUT /api/users/facebook-config
 // @desc    Update Facebook configuration
 // @access  Private
-router.put("/facebook-config", protect, updateFacebookConfig);
+router.put("/facebook-config", protect, manualTokensGate, updateFacebookConfig);
 
 // @route   PUT /api/users/ai-config
 // @desc    Update AI configuration

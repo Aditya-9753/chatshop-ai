@@ -1,4 +1,26 @@
 const mongoose = require("mongoose");
+const { encrypt, decrypt } = require("../utils/tokenCrypto");
+
+// An encrypted string: written encrypted, read back decrypted
+const tokenField = (options = {}) => ({ type: String, set: encrypt, get: decrypt, ...options });
+
+// Health of a channel connection, shown on its Settings card
+const connectionMeta = () => ({
+  // How it was connected: manual (old token form), embedded_signup,
+  // facebook_login or instagram_login
+  authType: String,
+  status: {
+    type: String,
+    enum: ["disconnected", "connected", "action_required", "error"],
+    default: "disconnected",
+  },
+  connectedAt: Date,
+  lastSyncAt: Date, // last successful call to Meta (send, receive or check)
+  tokenExpiresAt: Date, // null when the token does not expire
+  webhookSubscribed: { type: Boolean, default: false },
+  permissions: [String],
+  lastError: { code: String, message: String, at: Date },
+});
 
 const userSchema = new mongoose.Schema(
   {
@@ -80,26 +102,57 @@ const userSchema = new mongoose.Schema(
       razorpaySubscriptionId: String,
       razorpayCustomerId: String,
     },
+    // Channel connections. Each one is a single Meta account per shop.
+    // Access tokens are encrypted at rest (see utils/tokenCrypto) and never
+    // leave the server: toJSON below strips them.
     whatsappConfig: {
       isConnected: { type: Boolean, default: false },
       phoneNumber: String,
       // Meta's phone number ID: used to match webhooks and in the send URL
       phoneNumberId: { type: String, index: true },
+      // WhatsApp Business Account (WABA) ID
       businessAccountId: String,
-      accessToken: String,
+      // Meta business portfolio that owns the WABA (from Embedded Signup)
+      businessId: String,
+      verifiedName: String,
+      // Connected through the WhatsApp Business App (coexistence)
+      coexistence: { type: Boolean, default: false },
+      accessToken: tokenField(),
+      // Two-step verification PIN set when the number was registered
+      registrationPin: tokenField({ select: false }),
       webhookVerifyToken: String,
+      ...connectionMeta(),
     },
     instagramConfig: {
       isConnected: { type: Boolean, default: false },
       username: String,
-      businessAccountId: String,
-      accessToken: String,
+      name: String,
+      profilePictureUrl: String,
+      accountType: String, // BUSINESS or MEDIA_CREATOR
+      // Instagram professional account ID: the entry.id on webhooks
+      businessAccountId: { type: String, index: true },
+      accessToken: tokenField(),
+      ...connectionMeta(),
     },
     facebookConfig: {
       isConnected: { type: Boolean, default: false },
       pageName: String,
-      pageId: String,
-      accessToken: String,
+      pageId: { type: String, index: true },
+      pagePictureUrl: String,
+      // The Facebook user who authorised the Page
+      connectedByName: String,
+      accessToken: tokenField(),
+      // Between Facebook Login and picking a Page: the user's token, kept
+      // only for a few minutes so the Page list can be read
+      pendingUserToken: tokenField({ select: false }),
+      pendingExpiresAt: { type: Date, select: false },
+      ...connectionMeta(),
+    },
+    // One-time value tying a Meta login popup to the user who opened it
+    metaOAuth: {
+      nonce: { type: String, select: false },
+      platform: { type: String, select: false },
+      expiresAt: { type: Date, select: false },
     },
     aiConfig: {
       isEnabled: { type: Boolean, default: true },
@@ -192,11 +245,15 @@ const userSchema = new mongoose.Schema(
           delete ret.twoFactor.pendingSecret;
         }
         if (ret.adminPanel) delete ret.adminPanel.password;
+        delete ret.metaOAuth;
         for (const key of ["whatsappConfig", "instagramConfig", "facebookConfig"]) {
           if (ret[key]) {
             ret[key].hasAccessToken = Boolean(ret[key].accessToken);
             delete ret[key].accessToken;
             delete ret[key].webhookVerifyToken;
+            delete ret[key].registrationPin;
+            delete ret[key].pendingUserToken;
+            delete ret[key].pendingExpiresAt;
           }
         }
         return ret;

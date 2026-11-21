@@ -253,11 +253,15 @@ class ReportService {
   }
 
   // Dashboard: last 7 days plus what needs attention right now
-  async overview(userId, { tz }) {
+  async overview(userId, { tz, days }) {
     const objectId = new mongoose.Types.ObjectId(userId);
+    const rangeDays = Math.min(Math.max(parseInt(days, 10) || 7, 1), 730);
+    // One clock read, so start and end are exactly rangeDays apart
+    const rangeEnd = new Date();
+    const rangeStart = new Date(rangeEnd.getTime() - rangeDays * DAY_MS);
     const [report, user, unanswered, unansweredCount, pendingOrders, pendingCount, lowStock, lowStockCount, productCount, customerCount, orderCount] =
       await Promise.all([
-        this.report(userId, { tz }),
+        this.report(userId, { tz, start: rangeStart, end: rangeEnd }),
         User.findById(userId),
         Conversation.find({ userId: objectId, status: { $ne: "closed" }, "lastMessage.direction": "incoming" })
           .populate("customerId", "name phone platform")

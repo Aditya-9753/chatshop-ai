@@ -77,6 +77,16 @@ app.use("/api/admin", require("./routes/admin.routes"));
 // EMI & billing: counter sales, GST invoices, Shop EMI, NBFC, accounts
 app.use("/api/emi", require("./emi/routes"));
 
+// Settings → Integrations: connect WhatsApp, Instagram and Messenger
+// with Meta sign-in (Embedded Signup, Facebook Login, Instagram Login)
+app.use("/api/integrations", require("./integrations/routes"));
+
+// WhatsApp AI Business Assistant: shop owners run their shop by messaging
+// ChatShop's own WhatsApp number (separate from the customer inbox)
+const businessAssistant = require("./businessAssistant/routes");
+app.use("/api/assistant-whatsapp", businessAssistant.webhook);
+app.use("/api/business-assistant", businessAssistant.api);
+
 // ChatShop AI help chat on the website
 const assistantRoutes = require("./assistant/routes");
 app.use("/api/assistant", assistantRoutes.router);

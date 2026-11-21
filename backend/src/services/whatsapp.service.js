@@ -5,6 +5,7 @@ const Customer = require("../models/Customer.model");
 const Message = require("../models/Message.model");
 const messageService = require("./message.service");
 const whatsappApi = require("../utils/whatsapp.api");
+const businessAssistant = require("../businessAssistant/processor");
 
 const UPLOADS_DIR = path.join(__dirname, "../../uploads");
 const MEDIA_FOLDERS = {
@@ -110,6 +111,12 @@ class WhatsAppService {
     for (const item of webhookData.entry || []) {
       for (const change of item.changes || []) {
         const value = change.value || {};
+        // Messages to ChatShop's own Business Assistant number (when it is in
+        // this Meta app) belong to the assistant, never the customer inbox
+        if (businessAssistant.isAssistantNumber(value.metadata?.phone_number_id)) {
+          businessAssistant.receive(value);
+          continue;
+        }
         if (value.messages) {
           await this.processIncomingMessages(value);
         }

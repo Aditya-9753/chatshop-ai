@@ -150,7 +150,7 @@ class FacebookService {
               user.facebookConfig.accessToken,
               senderId
             );
-            return info.name;
+            return { name: info.name, profilePicture: info.profile_pic };
           } catch (error) {
             return "Facebook User";
           }

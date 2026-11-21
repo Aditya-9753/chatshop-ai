@@ -65,6 +65,12 @@ const messageSchema = new mongoose.Schema(
         name: String,
         address: String,
       },
+      // WhatsApp template messages: what was sent, so a failed one can be retried
+      template: {
+        name: String,
+        language: String,
+        params: [String], // body variables {{1}}, {{2}}...
+      },
     },
 
     // --- CONTEXT & THREADING (Industry Standard) ---
@@ -177,5 +183,8 @@ messageSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 
 // 2. Fetching only NOT deleted messages (for standard UI view)
 messageSchema.index({ userId: 1, isDeleted: 1 });
+
+// 3. Dashboard and analytics: all of a shop's messages in a date range
+messageSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Message", messageSchema);
