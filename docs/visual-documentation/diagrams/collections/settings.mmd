@@ -1,0 +1,14 @@
+%% Collection: settings; model: Setting. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Billing Settings] --> API[API / ingress: EMI]
+  API --> S[Backend service: settings service]
+  S --> C[MongoDB collection: settings]
+  Create[Create: Default/platform/tenant/store settings save path] --> S
+  Read[Read: EMI settings read routes] --> S
+  Update[Update: PUT settings APIs] --> S
+  Delete[Delete: UNKNOWN] --> S
+  Refs[Relationship / embedded data: Unique scope + scopeId; updatedBy User] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

@@ -17,6 +17,15 @@ function isPortOpen(port, host = "127.0.0.1") {
   });
 }
 
+function adminBootstrapConfig(env = process.env) {
+  const production = env.NODE_ENV === "production";
+  return {
+    email: env.ADMIN_EMAIL || (production ? "" : "admin@chatshopai.com"),
+    password: env.ADMIN_PASSWORD || (production ? "" : "Admin@12345"),
+    panelPassword: env.ADMIN_PANEL_PASSWORD || (production ? "" : "Admin@123456"),
+  };
+}
+
 async function ensureLocalMongo() {
   const uri = process.env.MONGODB_URI || "";
   if (uri.includes("27018")) {
@@ -65,19 +74,21 @@ const createDefaultAdmin = async () => {
   try {
     const User = require("../models/User.model");
     const bcrypt = require("bcryptjs");
+    const bootstrap = adminBootstrapConfig();
 
     // The Super Admin account (Admins with their own login don't count)
     let admin = await User.findOne({ role: "admin", adminLevel: { $ne: "admin" } }).select("+adminPanel.password");
 
     if (!admin) {
-      const hashedPassword = await bcrypt.hash(
-        process.env.ADMIN_PASSWORD || "Admin@12345",
-        10
-      );
+      if (!bootstrap.email || !bootstrap.password || !bootstrap.panelPassword) {
+        console.error("Super Admin bootstrap skipped: set ADMIN_EMAIL, ADMIN_PASSWORD and ADMIN_PANEL_PASSWORD before first production startup.");
+        return;
+      }
+      const hashedPassword = await bcrypt.hash(bootstrap.password, 10);
 
       admin = await User.create({
         name: "Super Admin",
-        email: process.env.ADMIN_EMAIL || "admin@chatshopai.com",
+        email: bootstrap.email,
         password: hashedPassword,
         role: "admin",
         isVerified: true,
@@ -90,8 +101,12 @@ const createDefaultAdmin = async () => {
     // Second password on the same account for the limited Admin panel.
     // Set once; change it later in the Super Admin panel → Security.
     if (!admin.adminPanel?.password) {
+      if (!bootstrap.panelPassword) {
+        console.error("Admin panel bootstrap skipped: set ADMIN_PANEL_PASSWORD before first production startup.");
+        return;
+      }
       admin.adminPanel = {
-        password: await bcrypt.hash(process.env.ADMIN_PANEL_PASSWORD || "Admin@123456", 10),
+        password: await bcrypt.hash(bootstrap.panelPassword, 10),
       };
       await admin.save();
       console.log("✅ Admin panel password set");
@@ -102,3 +117,4 @@ const createDefaultAdmin = async () => {
 };
 
 module.exports = connectDB;
+module.exports.adminBootstrapConfig = adminBootstrapConfig;

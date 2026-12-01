@@ -1,0 +1,14 @@
+%% Collection: products; model: Product. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Products, ProductFormModal, NewSale] --> API[API / ingress: products, WhatsApp bill, EMI sales]
+  API --> S[Backend service: Product service/controller, embedding worker]
+  S --> C[MongoDB collection: products]
+  Create[Create: POST /api/products; seed and service paths] --> S
+  Read[Read: GET /api/products[/:id]; vector search] --> S
+  Update[Update: PUT /api/products/:id; embedding updates] --> S
+  Delete[Delete: DELETE /api/products/:id] --> S
+  Refs[Relationship / embedded data: User owner; Order/Invoice/Inventory/BillDraft reference product] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

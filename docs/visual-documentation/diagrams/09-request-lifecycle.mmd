@@ -1,0 +1,23 @@
+flowchart TD
+  A[Frontend / webhook] --> B[Proxy / Express entry]
+  B --> C[Helmet, CORS, JSON raw-body capture, rate limit]
+  C --> D[Guardian request ID + timing middleware]
+  D --> E{Route exists?}
+  E -->|no| NF[404 JSON]
+  E -->|yes| F{Auth required?}
+  F -->|yes| G[JWT verification]
+  F -->|no| H[Route handler]
+  G --> I{Role, schema validation, scope pass?}
+  I -->|no| ER[Typed 4xx response]
+  I -->|yes| H
+  H --> J[Controller / service]
+  J --> K{DB or integration outcome}
+  K -->|success| DB[(MongoDB / Redis / provider)]
+  DB --> OK[Response serializer]
+  K -->|error| EHX[Guardian error middleware]
+  EHX --> LOG[Record / deduplicate incident and error event]
+  LOG --> ERR[Safe 5xx JSON with request ID]
+  OK --> RESP[HTTP / Socket.IO response]
+  NF --> RESP
+  ER --> RESP
+  ERR --> RESP

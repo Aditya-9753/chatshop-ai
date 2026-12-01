@@ -1,0 +1,37 @@
+%% EMI and retail billing. Confirm exact optional refs in model files.
+erDiagram
+  Tenant o|..o{ Store : tenantId_scope_reuses_owner_User_id
+  Tenant o|..o{ Counter : tenantId_scope_reuses_owner_User_id
+  Tenant o|..o{ CustomRole : tenantId_scope_reuses_owner_User_id
+  Tenant o|..o{ InventoryItem : tenantId_scope_reuses_owner_User_id
+  Tenant o|..o{ Invoice : tenantId_scope_reuses_owner_User_id
+  Tenant o|..o{ EmiContract : tenantId_scope_reuses_owner_User_id
+  Store ||--o{ InventoryItem : store_scope
+  Store ||--o{ Invoice : store_scope
+  Customer ||--o{ Invoice : customer_ref_if_declared
+  Customer ||--o{ EmiContract : customer_ref_if_declared
+  Invoice o|--o{ Payment : invoiceId_optional
+  Invoice ||--o{ EmiContract : invoiceId
+  Invoice ||--o{ NbfcCase : invoiceId
+  EmiContract ||--o{ EmiInstallment : contractId
+  EmiContract ||..o{ NbfcCase : no_direct_ref
+  NbfcPartner ||--o{ NbfcCase : partnerId
+  EmiContract ||..o{ JournalEntry : polymorphic_refType_refId_only
+  User ||..o{ Approval : requester_or_reviewer_if_declared
+  User ||..o{ EmiNotification : recipient_if_declared
+  User { ObjectId _id PK ObjectId tenantId FK array emiRoles }
+  Tenant { ObjectId _id PK ObjectId ownerId APP string status }
+  Store { ObjectId _id PK ObjectId tenantId FK string name }
+  Setting { ObjectId _id PK string scope ObjectId scopeId APP object value }
+  Counter { ObjectId _id PK string key number value }
+  CustomRole { ObjectId _id PK ObjectId tenantId FK ObjectId createdBy FK array abilities }
+  InventoryItem { ObjectId _id PK ObjectId tenantId APP ObjectId storeId APP string sku }
+  Invoice { ObjectId _id PK ObjectId tenantId FK ObjectId storeId FK ObjectId customerId FK ObjectId emiContractId FK array lines }
+  Payment { ObjectId _id PK ObjectId tenantId FK ObjectId invoiceId FK ObjectId emiContractId FK array allocations }
+  EmiContract { ObjectId _id PK ObjectId tenantId FK ObjectId storeId FK ObjectId invoiceId FK ObjectId customerId FK number principal }
+  EmiInstallment { ObjectId _id PK ObjectId tenantId FK ObjectId contractId FK ObjectId storeId FK ObjectId customerId FK date dueDate number amountDue }
+  NbfcPartner { ObjectId _id PK string name }
+  NbfcCase { ObjectId _id PK ObjectId tenantId FK ObjectId storeId FK ObjectId invoiceId FK ObjectId customerId FK ObjectId partnerId FK }
+  JournalEntry { ObjectId _id PK ObjectId tenantId FK ObjectId storeId FK string refType ObjectId refId APP array lines }
+  Approval { ObjectId _id PK ObjectId tenantId FK ObjectId storeId FK string refModel ObjectId refId APP ObjectId requestedBy FK }
+  EmiNotification { ObjectId _id PK ObjectId tenantId FK ObjectId customerId FK ObjectId contractId FK ObjectId installmentId FK ObjectId messageId FK }

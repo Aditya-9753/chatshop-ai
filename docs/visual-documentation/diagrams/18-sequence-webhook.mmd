@@ -1,0 +1,29 @@
+sequenceDiagram
+  participant Meta as Meta webhook sender
+  participant API as Express channel route
+  participant Sig as Signature middleware
+  participant C as Webhook controller
+  participant Q as Durable queue / worker
+  participant S as Inbound service
+  participant U as User model
+  participant D as Customer / Conversation / Message models
+  participant DB as MongoDB
+  Meta->>API: POST webhook (raw body + signature)
+  API->>Sig: Verify signature and route token
+  alt Invalid signature
+    Sig-->>Meta: Reject response
+  else Valid
+    Sig->>C: Parsed verified event
+    C->>Q: Enqueue or accept idempotently
+    Q-->>C: Accepted
+    C-->>Meta: Fast acknowledgement
+    Q->>S: Process event
+    S->>U: Resolve owning shop from channel IDs
+    U->>DB: Find matching user channel configuration
+    DB-->>U: Owner configuration
+    S->>D: Upsert customer and conversation; insert message
+    D->>DB: Scoped writes with dedupe keys
+    DB-->>D: Stored documents
+    S->>D: Update lastMessage/unread state
+    S-->>Q: Completed or retryable error
+  end

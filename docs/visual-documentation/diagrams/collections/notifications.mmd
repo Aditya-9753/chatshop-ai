@@ -1,0 +1,14 @@
+%% Collection: notifications; model: Notification. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: EMI reminders/work list] --> API[API / ingress: EMI jobs]
+  API --> S[Backend service: notify service]
+  S --> C[MongoDB collection: notifications]
+  Create[Create: Reminder queue service] --> S
+  Read[Read: Worker processes queued notifications] --> S
+  Update[Update: Status sent/failed/skipped; message linkage] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: Customer, EmiContract, EmiInstallment, Message, Store; tenantId injected] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

@@ -1,0 +1,21 @@
+flowchart TD
+  API[API event / scheduled trigger] --> Dispatch{Async work enabled?}
+  Dispatch -->|No| Inline[Run service inline]
+  Dispatch -->|Yes| Redis[(Redis + BullMQ)]
+  API -->|durable webhook or bill paths| MongoJob[(Mongo job / lock collection)]
+  Redis --> Worker[Worker process]
+  MongoJob --> Worker
+  Worker --> Process[Idempotent service operation]
+  Process --> Mongo[(MongoDB business records)]
+  Process --> External[Meta / payment provider / AI]
+  External --> Result[Persist result, retry or terminal error]
+  Result --> MongoJob
+  Result --> Emit[Socket / response / notification]
+  Failure[Unhandled 5xx] --> Guardian[Guardian middleware]
+  Guardian --> Inc[(system_incidents)]
+  Guardian --> Err[(system_error_events)]
+  Guardian --> Notice[(system_notifications)]
+  Recovery[Admin recovery action] --> Audit[(system_audit_logs)]
+  Recovery --> Inc
+  Consistency[Consistency: unique keys, idempotency keys, counters, status transitions, soft delete]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

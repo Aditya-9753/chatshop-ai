@@ -5,12 +5,18 @@ const mongoose = require("mongoose");
 const request = require("supertest");
 
 const APP_SECRET = "test-app-secret";
+// Give every test process its own disposable databases. The tests call
+// dropDatabase() during setup/teardown, so reusing fixed names could erase
+// leftovers from an earlier run or data that happens to share those names.
+const TEST_DB_RUN_ID = (process.env.QA_TEST_RUN_ID || crypto.randomUUID())
+  .replace(/[^a-zA-Z0-9_-]/g, "")
+  .slice(0, 12);
 
 async function startApp(dbName) {
   process.env.NODE_ENV = "test";
   // TEST_MONGODB_URL runs the suite elsewhere, e.g. on a replica set so the
   // EMI transactions are exercised: mongodb://127.0.0.1:27018/{db}?replicaSet=rs0
-  process.env.MONGODB_URI = (process.env.TEST_MONGODB_URL || "mongodb://127.0.0.1:27017/{db}").replace("{db}", dbName);
+  process.env.MONGODB_URI = (process.env.TEST_MONGODB_URL || "mongodb://127.0.0.1:27017/{db}").replace("{db}", `${dbName}-${TEST_DB_RUN_ID}`);
   process.env.JWT_SECRET = "test-jwt-secret";
   process.env.META_APP_SECRET = APP_SECRET;
   process.env.META_WEBHOOK_SKIP_SIGNATURE = "false";
@@ -25,6 +31,7 @@ async function startApp(dbName) {
 }
 
 async function stopApp() {
+  await require("../src/modules/systemGuardian/services/detection.service").drain();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 }

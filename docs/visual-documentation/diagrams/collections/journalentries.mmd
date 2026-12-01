@@ -1,0 +1,14 @@
+%% Collection: journalentries; model: JournalEntry. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Accounts, reports] --> API[API / ingress: EMI accounting]
+  API --> S[Backend service: postings/ledger services]
+  S --> C[MongoDB collection: journalentries]
+  Create[Create: Posting services append ledger] --> S
+  Read[Read: Ledger/report routes] --> S
+  Update[Update: Insert-only; reversal entries for correction] --> S
+  Delete[Delete: Blocked by schema hooks] --> S
+  Refs[Relationship / embedded data: Store, createdBy User; refType/refId polymorphic APP; tenantId injected; embedded lines] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

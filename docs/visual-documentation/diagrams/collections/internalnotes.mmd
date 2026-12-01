@@ -1,0 +1,14 @@
+%% Collection: internalnotes; model: InternalNote. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: CustomerDrawer] --> API[API / ingress: customers]
+  API --> S[Backend service: Customer controller/service]
+  S --> C[MongoDB collection: internalnotes]
+  Create[Create: POST /api/customers/:id/notes] --> S
+  Read[Read: GET /api/customers/:id/notes] --> S
+  Update[Update: No update route found] --> S
+  Delete[Delete: DELETE /api/customers/notes/:noteId] --> S
+  Refs[Relationship / embedded data: User, Customer, createdBy User] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

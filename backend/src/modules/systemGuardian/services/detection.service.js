@@ -4,6 +4,7 @@ const logger = require("../../../utils/logger");
 const { sanitizeMetadata, sanitizeMessage, sanitizeStackHash } = require("../utils/sanitize");
 const { classifySeverity, shouldCreateIncident } = require("../utils/severity");
 const incidentService = require("./incident.service");
+const pendingCaptures = new Set();
 
 /**
  * Main entry point called by monitoring/error middleware.
@@ -15,7 +16,7 @@ const incidentService = require("./incident.service");
  * @param {number} opts.statusCode - HTTP status code
  * @param {number} [opts.durationMs]
  */
-async function captureError({ req, err, statusCode, durationMs }) {
+async function captureErrorImpl({ req, err, statusCode, durationMs }) {
   // Honour feature flag
   if (process.env.GUARDIAN_ENABLED === "false") return;
 
@@ -83,6 +84,22 @@ async function captureError({ req, err, statusCode, durationMs }) {
   }
 }
 
+function captureError(options) {
+  const pending = captureErrorImpl(options);
+  pendingCaptures.add(pending);
+  pending.then(
+    () => pendingCaptures.delete(pending),
+    () => pendingCaptures.delete(pending),
+  );
+  return pending;
+}
+
+async function drain() {
+  while (pendingCaptures.size) {
+    await Promise.allSettled([...pendingCaptures]);
+  }
+}
+
 /** Infer a category from the route or status code */
 function _inferCategory(req, statusCode) {
   const url = (req?.originalUrl || "").toLowerCase();
@@ -109,4 +126,4 @@ function _buildTitle(safeMessage, statusCode, category) {
   return `[${category}] HTTP ${statusCode} error`;
 }
 
-module.exports = { captureError };
+module.exports = { captureError, drain };

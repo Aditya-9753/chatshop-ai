@@ -16,7 +16,14 @@
     "vector:index:create": "node scripts/create-product-vector-index.js",
     "vector:reindex": "node scripts/reindex-product-embeddings.js",
     "benchmark:whatsapp": "node scripts/benchmark-whatsapp-webhooks.js",
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "test:backend": "jest",
+    "test:coverage": "jest --coverage",
+    "test:watch": "jest --watch",
+    "test:jest": "jest",
+    "test:jest:watch": "jest --watch",
+    "test:jest:coverage": "jest --coverage",
+    "test:jest:ci": "jest --ci --coverage --forceExit"
   },
   "keywords": [
     "whatsapp",
@@ -56,6 +63,9 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^11.4.0",
     "nodemon": "^3.0.2",
     "socket.io-client": "^4.8.1",
     "supertest": "^7.1.4"

@@ -1,0 +1,14 @@
+%% Collection: conversations; model: Conversation. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Messages inbox] --> API[API / ingress: conversations, messages, inbound channels]
+  API --> S[Backend service: Conversation service/controller]
+  S --> C[MongoDB collection: conversations]
+  Create[Create: Inbound channel upsert; API write via service] --> S
+  Read[Read: GET /api/conversations; inbox summary endpoints] --> S
+  Update[Update: PUT /api/conversations/:id/{read,status,assign,tags}] --> S
+  Delete[Delete: UNKNOWN (no delete route found)] --> S
+  Refs[Relationship / embedded data: User, Customer, assignedTo User; messages conversationId APP association] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

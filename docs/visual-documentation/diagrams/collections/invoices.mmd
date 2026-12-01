@@ -1,0 +1,14 @@
+%% Collection: invoices; model: Invoice. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Invoices, InvoiceDetail, WhatsApp bill] --> API[API / ingress: EMI sales, WhatsApp billing]
+  API --> S[Backend service: checkout/sales/invoice services]
+  S --> C[MongoDB collection: invoices]
+  Create[Create: Counter sale or confirmed WhatsApp draft] --> S
+  Read[Read: Invoice APIs, customer/order details] --> S
+  Update[Update: Payment/EMI/cancellation paths] --> S
+  Delete[Delete: Cancel state, not ordinary hard delete] --> S
+  Refs[Relationship / embedded data: Store, Customer, EmiContract, NbfcCase, Order, User; embedded snapshots and lines] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

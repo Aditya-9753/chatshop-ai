@@ -1,0 +1,20 @@
+flowchart TD
+  Staff[Owner or staff user] --> Auth[JWT + EMI role + tenant/store scope]
+  Auth --> Sale[POST sales route: validated payload]
+  Sale --> Customer[(customers: KYC and address)]
+  Sale --> Stock[(inventoryitems: check and reserve stock)]
+  Sale --> Inv[(invoices: create GST invoice and embedded lines)]
+  Inv --> Order[(orders store record / invoiceId bridge where configured)]
+  Inv --> Mode{Payment mode}
+  Mode -->|full| Pay[(payments)]
+  Mode -->|EMI| Contract[(emicontracts)]
+  Contract --> Schedule[(emiinstallments)]
+  Contract --> NBFC{NBFC financing?}
+  NBFC -->|yes| Case[(nbfccases)]
+  Case --> Partner[(nbfcpartners)]
+  Pay --> Posting[journal entries / ledger postings]
+  Schedule --> Collection[Payment collection and dues service]
+  Collection -->|payment accepted| Pay2[(payments)]
+  Collection --> Posting
+  Approval[Approval route] --> Approvals[(approvals)]
+  Posting --> Reports[Reports, accounts, dashboard]

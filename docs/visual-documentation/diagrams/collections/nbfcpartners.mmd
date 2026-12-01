@@ -1,0 +1,14 @@
+%% Collection: nbfcpartners; model: NbfcPartner. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Admin EMI partners] --> API[API / ingress: EMI admin]
+  API --> S[Backend service: super service]
+  S --> C[MongoDB collection: nbfcpartners]
+  Create[Create: Super-admin partner API] --> S
+  Read[Read: Partner list/detail] --> S
+  Update[Update: Partner settings/status] --> S
+  Delete[Delete: No delete route verified] --> S
+  Refs[Relationship / embedded data: Platform partner; no tenant scope] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

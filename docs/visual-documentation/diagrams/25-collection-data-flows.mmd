@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph CustomerMessaging[Customer messaging data flow]
+    User[users: channel config] --> Customer[customers]
+    Customer --> Conversation[conversations]
+    Conversation --> Message[messages]
+    Message --> Conversation
+  end
+  subgraph CRMCommerce[CRM commerce data flow]
+    User --> Product[products]
+    Customer --> Order[orders]
+    Product -.->|items[].productId; embedded ref| Order
+    Order -.->|optional invoiceId| Invoice[invoices]
+  end
+  subgraph EMI[EMI data flow]
+    Invoice --> Contract[emicontracts]
+    Contract --> Installment[emiinstallments]
+    Invoice --> Payment[payments]
+    Contract --> Payment
+    Payment --> Journal[journalentries: refType + refId]
+  end
+  subgraph PlatformBilling[ChatShop subscription billing]
+    Plan[plans] -.->|code/version snapshot| Sub[users.subscription]
+    User --> PlatformInvoice[platforminvoices]
+    PlatformInvoice --> PlatformPayment[platformpayments]
+    PlatformPayment --> Refund[platformrefunds]
+    Event[paymentevents: gateway ids, no FK] -.-> PlatformPayment
+  end
+  subgraph Operations[Operations]
+    Incident[system_incidents] --> Error[system_error_events]
+    Incident --> Log[system_audit_logs]
+    Incident --> Notice[system_notifications]
+  end

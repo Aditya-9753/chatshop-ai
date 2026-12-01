@@ -1,0 +1,116 @@
+services:
+  - type: keyvalue
+    name: chatshop-redis
+    region: singapore
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
+  - type: web
+    name: chatshop-api
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: checksPass
+    disk:
+      name: chatshop-uploads
+      mountPath: /opt/render/project/src/backend/uploads
+      sizeGB: 1
+    envVars:
+      - fromGroup: chatshop-runtime
+      - key: MONGODB_URI
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_PANEL_PASSWORD
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: FRONTEND_URL
+        value: https://chatshop-frontend.onrender.com
+      - key: PUBLIC_BASE_URL
+        fromService:
+          type: web
+          name: chatshop-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: chatshop-redis
+          property: connectionString
+
+  - type: worker
+    name: chatshop-worker
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run worker
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - fromGroup: chatshop-runtime
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: chatshop-redis
+          property: connectionString
+
+  - type: web
+    name: chatshop-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: VITE_API_URL
+        value: https://chatshop-api.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+
+envVarGroups:
+  - name: chatshop-runtime
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRE
+        value: 7d
+      - key: WHATSAPP_TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: JOB_QUEUE_BACKEND
+        value: bullmq
+      - key: RUN_BACKGROUND_WORKERS
+        value: "false"
+      - key: PRODUCT_VECTOR_SEARCH_ENABLED
+        value: "false"
+      - key: RAG_GEMINI_QUERY_ENABLED
+        value: "false"

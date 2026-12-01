@@ -1,0 +1,14 @@
+%% Collection: auditlogs; model: AuditLog. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Admin billing/admin views] --> API[API / ingress: admin, billing]
+  API --> S[Backend service: Admin/billing audit helper]
+  S --> C[MongoDB collection: auditlogs]
+  Create[Create: Admin and billing audit writes] --> S
+  Read[Read: Admin audit/report reads] --> S
+  Update[Update: UNKNOWN] --> S
+  Delete[Delete: UNKNOWN] --> S
+  Refs[Relationship / embedded data: Distinct platform audit collection; inspect schema for fields/refs] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

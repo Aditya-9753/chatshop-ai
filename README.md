@@ -1,5 +1,9 @@
 # WhatsApp & Instagram Automation Platform
 
+## Deployment
+
+GitHub Actions CI and Render Blueprint setup are documented in [DEPLOY_RENDER_GITHUB.md](DEPLOY_RENDER_GITHUB.md). Render deploys after the backend tests and frontend build pass.
+
 A complete full-stack SaaS application for automating customer interactions on WhatsApp and Instagram, with integrated e-commerce features, order management, and AI-powered chatbot capabilities.
 
 ## 🚀 Features
@@ -354,7 +358,7 @@ Demo data: `npm run seed:emi` in `backend` (local databases only, never deletes)
 | `accounts@crm.local` | Accounts & GST, payments |
 | `agent@crm.local` | Only EMI contracts assigned to them |
 
-Tests: `npm test` in `backend` runs the calculation tests (GST, EMI, MDR, NBFC, checks, overdue, allocation, dates, foreclosure), 2,000 random sales that must close the ledger at zero, and the end-to-end API flows. To exercise transactions, point them at a replica set: `TEST_MONGODB_URL="mongodb://127.0.0.1:27018/{db}?replicaSet=rs0" npm test`.
+Tests: `npm test` at the repository root runs the backend Jest and frontend Vitest suites. `npm run test:all` also runs the browser E2E suite. `npm test` in `backend` runs the legacy Node API and calculation tests. To exercise transactions, point the backend suite at a replica set: `TEST_MONGODB_URL="mongodb://127.0.0.1:27018/{db}?replicaSet=rs0" npm test`.
 
 Not built yet (need outside providers): invoice/agreement PDF files (invoices print from the browser), eSign, UPI AutoPay / eNACH, SMS, a payment gateway SDK (cashiers type the reference; the webhook settles it), credit notes for foreclosing UPFRONT-GST contracts, a customer portal.
 
@@ -454,14 +458,15 @@ WhatsApp only accepts free-form replies within 24 hours of the customer's last m
 
 ### Run Tests
 
-The backend suite (Node's test runner + supertest) needs a local MongoDB; each test file uses its own throwaway database.
+From the repository root, run the Jest backend tests, Vitest frontend tests, and both Chromium and Firefox browser E2E tests:
 
 ```bash
-cd backend
 npm test
+npx playwright install chromium firefox
+npm run test:all
 ```
 
-It covers the messaging pipeline (inbound save, de-duplication, signature check, send/deliver/read statuses, retry, socket.io push), all three password flows, and the dashboard/analytics report.
+The legacy backend API suite uses a local MongoDB and isolates each test file in a throwaway database. Run it separately with `npm test --prefix backend`.
 
 ### Lint Code
 

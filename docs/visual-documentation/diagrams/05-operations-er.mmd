@@ -1,0 +1,35 @@
+%% Operational collections and embedded data. See schemas for optional refs.
+erDiagram
+  Incident ||--o{ ErrorEvent : incidentId
+  Incident ||--o{ GuardianAuditLog : incidentId
+  Incident ||--o{ GuardianNotification : incidentId
+  User ||--o{ Incident : shopId_userId_assignedTo
+  User ||--o{ GuardianAuditLog : actorUserId
+  User ||--o{ GuardianNotification : recipientUserId
+  User ||--o{ ReservedEmail : previousUserId
+  AssistantRequest
+  AssistantDay
+  AssistantStatus
+  WhatsAppWebhookJob
+  WhatsAppWebhookLock
+  WhatsAppBillJob
+  WhatsAppBillDraft
+  WhatsAppAIUsage
+  HealthCheck
+  GridFile ||--|{ GridChunk : files_id
+  Incident { ObjectId _id PK ObjectId shopId FK string fingerprint string status }
+  ErrorEvent { ObjectId _id PK ObjectId incidentId FK string requestId object metadata }
+  GuardianAuditLog { ObjectId _id PK ObjectId incidentId FK ObjectId actorUserId FK string action }
+  GuardianNotification { ObjectId _id PK ObjectId incidentId FK ObjectId recipientUserId FK string eventType }
+  HealthCheck { ObjectId _id PK string serviceName string status object metadata }
+  AssistantRequest { ObjectId _id PK string requestId UK string status date expiresAt }
+  AssistantDay { ObjectId _id PK string date number total object latencyBuckets }
+  AssistantStatus { ObjectId _id PK string key object lastSuccess object lastError }
+  WhatsAppWebhookJob { ObjectId _id PK string status object payload }
+  WhatsAppWebhookLock { ObjectId _id PK string lockKey date expiresAt }
+  WhatsAppBillJob { ObjectId _id PK string status object payload }
+  WhatsAppBillDraft { ObjectId _id PK ObjectId userId APP array items date expiresAt }
+  WhatsAppAIUsage { ObjectId _id PK ObjectId userId APP date window }
+  ReservedEmail { ObjectId _id PK string email UK ObjectId previousUserId FK }
+  GridFile { ObjectId _id PK string filename number length }
+  GridChunk { ObjectId _id PK ObjectId files_id FK number n }

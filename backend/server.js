@@ -6,7 +6,7 @@ const realtime = require("./src/realtime/socket");
 const guardian = require("./src/modules/systemGuardian");
 const sharedCache = require("./src/utils/sharedCache");
 
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 5000;
 
 // One HTTP server for the REST API and socket.io
 const server = http.createServer(app);

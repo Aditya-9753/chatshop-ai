@@ -1,0 +1,18 @@
+flowchart TD
+  UI[Products / New Sale / Orders frontend] --> API[Products or Orders API]
+  API --> Auth[JWT + userId scope + request validation]
+  Auth --> Product[(products)]
+  Product -->|catalog selection| Items[Order items embedded with productId + snapshot fields]
+  Items --> Customer[(customers)]
+  Customer --> Create[(orders)]
+  Create --> Payment{payment path}
+  Payment -->|CRM order| Status[Update payment/order status]
+  Payment -->|counter sale / EMI bridge| Invoice[(invoices)]
+  Invoice --> Stock[(inventoryitems and products stock where service applies)]
+  Invoice --> Pay[(payments)]
+  Pay --> Journal[(journalentries when posting path applies)]
+  Invoice --> Contract{EMI selected?}
+  Contract -->|yes| EMI[(emicontracts)]
+  EMI --> Installments[(emiinstallments)]
+  Installments --> Reminders[Overdue / reminder jobs]
+  Status --> Out[Response / refresh UI]

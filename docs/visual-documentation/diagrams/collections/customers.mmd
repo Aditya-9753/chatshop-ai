@@ -1,0 +1,14 @@
+%% Collection: customers; model: Customer. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Customers, Inbox, Billing] --> API[API / ingress: customers, channel webhooks, EMI]
+  API --> S[Backend service: Customer service/controller]
+  S --> C[MongoDB collection: customers]
+  Create[Create: POST /api/customers; channel inbound upsert] --> S
+  Read[Read: GET /api/customers[/:id], customer/inbox/EMI reads] --> S
+  Update[Update: PUT /api/customers/:id, tags, block; KYC paths] --> S
+  Delete[Delete: DELETE /api/customers/:id] --> S
+  Refs[Relationship / embedded data: User, kycVerifiedBy -> User; orders/conversations/messages/contracts ref customer] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

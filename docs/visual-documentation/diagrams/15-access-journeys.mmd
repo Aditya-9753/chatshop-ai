@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph ShopUser[Shop user journey]
+    A[Register] --> B[Verify email/phone]
+    B --> C[Login / optional 2FA]
+    C --> D[Dashboard]
+    D --> E[Connect channels]
+    D --> F[Manage customers, products, orders, inbox]
+    D --> G[Billing / EMI]
+  end
+  subgraph Staff[Staff journey]
+    S1[Owner invites staff] --> S2[users role=staff, tenantId and emiRoles]
+    S2 --> S3[Super Admin approval if pending]
+    S3 --> S4[Staff login]
+    S4 --> S5[EMI RBAC + store scope]
+  end
+  subgraph Admin[Platform admin journey]
+    P1[Admin login] --> P2[role=admin and adminLevel gate]
+    P2 --> P3[Shop admin scope via adminShopId]
+    P2 --> P4[Super admin tools / billing / Guardian]
+    P3 --> P5[Limited shop operations]
+    P4 --> P6[Review incidents, users, plans, reports]
+  end

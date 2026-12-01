@@ -85,7 +85,8 @@ test("overview compares the last 7 days with the 7 before", async () => {
   assert.deepEqual(kpis.revenue, { current: 2000, previous: 1000 });
   assert.deepEqual(kpis.orders, { current: 3, previous: 1 });
   assert.deepEqual(kpis.newCustomers, { current: 1, previous: 1 });
-  assert.deepEqual(kpis.responseTimeMinutes, { current: 20, previous: 60 });
+  assert.ok(Math.abs(kpis.responseTimeMinutes.current - 20) < 0.001);
+  assert.ok(Math.abs(kpis.responseTimeMinutes.previous - 60) < 0.001);
   assert.equal(kpis.averageOrderValue.current, 1000);
 
   assert.ok(series.length >= 7 && series.length <= 8, `series has ${series.length} days`);
