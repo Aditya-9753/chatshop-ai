@@ -56,7 +56,8 @@
 | **PUT** | `/api/users/instagram-config` | |
 | **PUT** | `/api/users/facebook-config` | |
 | **PUT** | `/api/users/ai-config` | |
-| **PUT** | `/api/users/business-info` | |
+| **PUT** | `/api/users/business-info` | Updates shop name, type, contact details, GSTIN and address. |
+| **PUT** | `/api/users/business-info/invoice-design` | Saves the separate custom invoice design: layout presets, alignment, spacing, table style, ordered sections, terms and uploaded logo/QR/signature images. Does not change the standard invoice print. |
 | **GET** | `/api/users/announcements` | |
 | **POST** | `/api/users/2fa/setup` | |
 | **POST** | `/api/users/2fa/enable` | |

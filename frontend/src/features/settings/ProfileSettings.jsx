@@ -8,9 +8,18 @@ import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Input, Select, Skeleton, Textarea } from "../../components/ui";
 import { formatCurrency, formatNumber } from "../../utils/format";
 
-const BUSINESS_TYPES = ["", "Fashion & apparel", "Electronics", "Beauty & personal care", "Food & grocery", "Home & living", "Services", "Other"].map(
-  (value) => ({ value, label: value || "Choose a type…" })
-);
+const DEFAULT_BUSINESS = {
+  businessName: "",
+  businessType: "",
+  website: "",
+  address: "",
+  gstNumber: "",
+  businessEmail: "",
+  businessPhone: "",
+  description: "",
+};
+
+const normalizeBusiness = (value = {}) => ({ ...DEFAULT_BUSINESS, ...value });
 
 function SaveRow({ saving, dirty }) {
   return (
@@ -33,17 +42,17 @@ export default function ProfileSettings({ profile, onProfileChange }) {
   const [verificationBusy, setVerificationBusy] = useState(false);
   const [emailSendCount, setEmailSendCount] = useState(Number(profile.emailVerificationSendCount || 0));
   const [photo, setPhoto] = useState(null);
-  const [business, setBusiness] = useState({ businessName: "", businessType: "", website: "", address: "", gstNumber: "", businessEmail: "", businessPhone: "", description: "" });
+  const [business, setBusiness] = useState(() => normalizeBusiness());
   const [saving, setSaving] = useState(null);
 
   useEffect(() => {
     setMe({ name: profile.name || "", email: profile.email || "", phone: profile.phone || "" });
     setEmailSendCount(Number(profile.emailVerificationSendCount || 0));
-    setBusiness({ ...{ businessName: "", businessType: "", website: "", address: "", gstNumber: "", businessEmail: "", businessPhone: "", description: "" }, ...profile.businessInfo });
+    setBusiness(normalizeBusiness(profile.businessInfo));
   }, [profile]);
 
   const meDirty = photo || me.name !== profile.name || me.email !== profile.email || me.phone !== (profile.phone || "");
-  const businessDirty = Object.entries(business).some(([k, v]) => (profile.businessInfo?.[k] || "") !== (v || ""));
+  const businessDirty = JSON.stringify(normalizeBusiness(business)) !== JSON.stringify(normalizeBusiness(profile.businessInfo));
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -100,7 +109,6 @@ export default function ProfileSettings({ profile, onProfileChange }) {
 
   const setMeField = (field) => (e) => setMe({ ...me, [field]: e.target.value });
   const setBizField = (field) => (e) => setBusiness({ ...business, [field]: e.target.value });
-
   const resendEmail = async () => {
     setVerificationBusy(true);
     try {
@@ -254,7 +262,7 @@ export default function ProfileSettings({ profile, onProfileChange }) {
         <CardBody className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Business name" value={business.businessName} onChange={setBizField("businessName")} autoComplete="organization" />
-            <Select label="Business type" value={business.businessType || ""} onChange={setBizField("businessType")} options={BUSINESS_TYPES} />
+            <Input label="Shop / business type" value={business.businessType} onChange={setBizField("businessType")} placeholder="e.g. pharmacy, hardware, salon" />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Website" type="url" value={business.website} onChange={setBizField("website")} placeholder="https://" />
