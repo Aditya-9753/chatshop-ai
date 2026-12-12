@@ -1,0 +1,14 @@
+%% Collection: users; model: User. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Register, Login, Settings, Admin, Staff] --> API[API / ingress: auth, users, admin]
+  API --> S[Backend service: auth/User services]
+  S --> C[MongoDB collection: users]
+  Create[Create: POST /api/auth/register; GET/PUT /api/users/profile; config, verification, password and account routes] --> S
+  Read[Read: GET /api/auth/login; GET /api/users/profile; admin routes] --> S
+  Update[Update: PUT /api/users/profile, /password, channel config, 2FA; auth reset/verification] --> S
+  Delete[Delete: DELETE /api/users/account; admin user routes] --> S
+  Refs[Relationship / embedded data: User refs; tenantId self-ref; embedded subscription/config/roles] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

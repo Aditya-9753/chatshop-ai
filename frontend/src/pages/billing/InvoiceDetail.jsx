@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, CalendarClock, Printer, Wallet } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, CalendarClock, FileDown, Printer, Wallet } from "lucide-react";
 import { Alert, Button, Card, CardBody, CardHeader, DetailRow, ErrorState, Input, Modal, PageHeader, PageLoader, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { formatDateTime } from "../../utils/format";
@@ -56,6 +56,36 @@ function CancelRequest({ invoice, onDone }) {
 
 const OPEN = ["UNPAID", "PARTIALLY_PAID"];
 const PURPOSE_LABELS = { SALE: "At sale", EMI: "EMI", FORECLOSURE: "Foreclosure", DUE: "Later payment" };
+
+function InvoicePdfActions({ invoice }) {
+  const toast = useToast();
+  const [downloading, setDownloading] = useState(false);
+
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const blob = await emiApi.download(`/invoices/${invoice._id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Invoice-${String(invoice.invoiceNo).replace(/[^\w.-]/g, "_")}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error.message || "Couldn't download invoice PDF");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="secondary" icon={FileDown} loading={downloading} onClick={download}>
+        Download PDF
+      </Button>
+    </>
+  );
+}
 
 // Money for a pay-later sale, taken after the sale
 function CollectDue({ invoice, onDone }) {
@@ -152,6 +182,7 @@ function Detail() {
   const { invoice, payments, contract, nbfcCase, approvals, store } = data;
   const pendingCancel = approvals.some((a) => a.type === "INVOICE_CANCEL" && a.status === "PENDING");
   const owing = OPEN.includes(invoice.status) && invoice.balanceDue > 0;
+  const noGst = invoice.taxMode === "NONE";
 
   return (
     <>
@@ -160,13 +191,14 @@ function Detail() {
       </Link>
       <PageHeader
         title={`Invoice ${invoice.invoiceNo}`}
-        description={`${invoice.date} · ${store?.name || ""} · ${FINANCE_LABELS[invoice.financeType]}`}
+        description={`${invoice.date} · ${store?.name || ""} · ${FINANCE_LABELS[invoice.financeType]}${noGst ? " · Without GST" : ""}`}
         actions={
           <>
             <StateBadge status={invoice.overdue ? "OVERDUE" : invoice.status} label={invoice.overdue ? "Overdue" : undefined} />
             {owing && can("payment.collect") && <RemindDue invoice={invoice} />}
             {owing && can("payment.collect") && <CollectDue invoice={invoice} onDone={reload} />}
             {can("approval.create") && invoice.status !== "CANCELLED" && !pendingCancel && <CancelRequest invoice={invoice} onDone={reload} />}
+            <InvoicePdfActions invoice={invoice} />
             <Button icon={Printer} onClick={() => printTaxInvoice(data)}>
               Print
             </Button>
@@ -192,15 +224,15 @@ function Detail() {
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-6">
           <Card>
-            <CardHeader title="Items" description={invoice.interState ? "Inter-state: IGST" : "Intra-state: CGST + SGST"} />
+            <CardHeader title="Items" description={noGst ? "Bill without GST: no tax charged" : invoice.interState ? "Inter-state: IGST" : "Intra-state: CGST + SGST"} />
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-y border-line bg-surface-2/60 text-xs text-fg-muted">
                   <tr>
                     <th className="px-5 py-2 text-left font-medium">Item</th>
                     <th className="px-3 py-2 text-left font-medium">HSN</th>
-                    <th className="px-3 py-2 text-right font-medium">Taxable</th>
-                    <th className="px-3 py-2 text-right font-medium">GST</th>
+                    {!noGst && <th className="px-3 py-2 text-right font-medium">Taxable</th>}
+                    {!noGst && <th className="px-3 py-2 text-right font-medium">GST</th>}
                     <th className="px-5 py-2 text-right font-medium">Amount</th>
                   </tr>
                 </thead>
@@ -212,10 +244,12 @@ function Detail() {
                         {l.imei && <span className="block font-mono text-xs text-fg-muted">IMEI {l.imei}</span>}
                       </td>
                       <td className="px-3 py-2.5 text-fg-muted">{l.hsn || "—"}</td>
-                      <td className="px-3 py-2.5 text-right">{inr(l.taxable)}</td>
-                      <td className="px-3 py-2.5 text-right">
-                        {inr(l.cgst + l.sgst + l.igst)} <span className="text-xs text-fg-muted">({l.gstRatePct}%)</span>
-                      </td>
+                      {!noGst && <td className="px-3 py-2.5 text-right">{inr(l.taxable)}</td>}
+                      {!noGst && (
+                        <td className="px-3 py-2.5 text-right">
+                          {inr(l.cgst + l.sgst + l.igst)} <span className="text-xs text-fg-muted">({l.gstRatePct}%)</span>
+                        </td>
+                      )}
                       <td className="px-5 py-2.5 text-right font-medium">{inr(l.gross)}</td>
                     </tr>
                   ))}
@@ -224,9 +258,18 @@ function Detail() {
             </div>
             <CardBody className="pt-4">
               <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1 text-sm">
-                <dt className="text-fg-muted">Taxable</dt>
-                <dd className="text-right tabular-nums">{inr(invoice.taxable)}</dd>
-                {invoice.igst > 0 ? (
+                {noGst ? (
+                  <>
+                    <dt className="text-fg-muted">GST</dt>
+                    <dd className="text-right text-fg-muted">Not charged</dd>
+                  </>
+                ) : (
+                  <>
+                    <dt className="text-fg-muted">Taxable</dt>
+                    <dd className="text-right tabular-nums">{inr(invoice.taxable)}</dd>
+                  </>
+                )}
+                {noGst ? null : invoice.igst > 0 ? (
                   <>
                     <dt className="text-fg-muted">IGST</dt>
                     <dd className="text-right tabular-nums">{inr(invoice.igst)}</dd>

@@ -1,0 +1,18 @@
+flowchart TD
+  Req[API request with request ID and timing] --> Outcome{Error or health signal?}
+  Outcome -->|No error| Response[Continue normal route response]
+  Outcome -->|Unhandled error| Capture[Sanitize error and compute fingerprint]
+  Capture --> Incident[Upsert system_incidents by active fingerprint]
+  Capture --> Event[Append system_error_events with request metadata]
+  Incident --> Notify[Create system_notifications for admin/recipient]
+  Admin[Super Admin Guardian UI] --> Read[Read health, incidents, timeline, audit]
+  Read --> Incident
+  Read --> Event
+  Read --> Notify
+  Admin --> Action[Acknowledge, assign, resolve, recover]
+  Action --> Service[Guardian recovery / incident service]
+  Service --> Audit[Append system_audit_logs with actor and incident refs]
+  Service --> Incident
+  Action --> Response
+  Health[Health service checks MongoDB, Redis and app services] --> HC[Write system_health_checks]
+  HC --> Read

@@ -308,20 +308,20 @@ async function handleEvent(type, event, source) {
     const p = entityOf(event, "payment");
     if (!p?.order_id) return { ignored: "no payment in event" };
     const payment = await PlatformPayment.findOne({ gatewayOrderId: p.order_id });
-    if (!payment) return { ignored: "not a ChatShop plan payment" };
+    if (!payment) return { ignored: "not a Converzi plan payment" };
     return capture(payment, { gatewayPaymentId: p.id, amountPaise: p.amount, currency: p.currency, method: p.method, source });
   }
   if (type === "payment.failed") {
     const p = entityOf(event, "payment");
     const payment = p?.order_id && (await PlatformPayment.findOne({ gatewayOrderId: p.order_id }));
-    if (!payment) return { ignored: "not a ChatShop plan payment" };
+    if (!payment) return { ignored: "not a Converzi plan payment" };
     return markFailed(payment, p.error_description || p.error_reason, source);
   }
   if (type === "refund.processed" || type === "refund.failed") {
     const r = entityOf(event, "refund");
     if (!r) return { ignored: "no refund in event" };
     const refund = await PlatformRefund.findOne({ $or: [{ gatewayRefundId: r.id }, ...(r.notes?.refundRef ? [{ refundRef: r.notes.refundRef }] : [])] });
-    if (!refund) return { ignored: "not a ChatShop refund" };
+    if (!refund) return { ignored: "not a Converzi refund" };
     if (type === "refund.processed") return { status: (await finalizeRefund(refund._id, r.id))?.status };
     return { status: (await failRefund(refund._id, r.error_description || "Refund failed at the gateway"))?.status || refund.status };
   }

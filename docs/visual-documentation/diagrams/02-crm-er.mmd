@@ -1,0 +1,22 @@
+%% CRM core. PK=_id; relationship labels name schema ref fields.
+erDiagram
+  User ||--o{ Customer : userId
+  User ||--o{ Product : userId
+  User ||--o{ Conversation : userId
+  User ||--o{ Message : userId
+  User ||--o{ Order : userId
+  Customer ||--o{ Conversation : customerId
+  Customer ||--o{ Message : customerId
+  Customer ||--o{ Order : customerId
+  Product o|--o{ OrderItem : productId_embedded_in_Order
+  Conversation o|..o{ Message : conversationId_no_ref
+  Message o|--o{ Message : replyTo
+  User o|--o{ Conversation : assignedTo
+  User o|--o{ Message : seenBy_userId_embedded
+  User { ObjectId _id PK string email UK string role }
+  Customer { ObjectId _id PK ObjectId userId FK string platform string platformId }
+  Conversation { ObjectId _id PK ObjectId userId FK ObjectId customerId FK ObjectId assignedTo FK object lastMessage }
+  Message { ObjectId _id PK ObjectId userId FK ObjectId customerId FK ObjectId conversationId APP ObjectId replyTo FK }
+  Product { ObjectId _id PK ObjectId userId FK string name number price number stock }
+  Order { ObjectId _id PK ObjectId userId FK ObjectId customerId FK array items ObjectId invoiceId FK }
+  OrderItem { ObjectId productId FK string name number quantity number price }

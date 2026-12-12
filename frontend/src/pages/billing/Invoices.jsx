@@ -34,7 +34,16 @@ function List() {
   const storeName = (id) => stores.find((s) => s._id === id)?.name;
 
   const columns = [
-    { key: "invoiceNo", header: "Invoice", cell: (r) => <span className="font-medium text-fg">{r.invoiceNo}</span> },
+    {
+      key: "invoiceNo",
+      header: "Invoice",
+      cell: (r) => (
+        <span className="font-medium text-fg">
+          {r.invoiceNo}
+          {r.taxMode === "NONE" && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs font-normal text-fg-muted">No GST</span>}
+        </span>
+      ),
+    },
     { key: "date", header: "Date", hideBelow: "sm" },
     { key: "customer", header: "Customer", sortValue: (r) => r.customer?.name, cell: (r) => <span className="block max-w-48 truncate">{r.customer?.name}</span> },
     { key: "financeType", header: "Payment", hideBelow: "md", cell: (r) => FINANCE_LABELS[r.financeType] },
@@ -48,7 +57,7 @@ function List() {
     <>
       <PageHeader
         title="Invoices"
-        description="GST invoices for counter sales"
+        description="GST invoices and bills without GST for counter sales"
         actions={
           can("invoice.create") && (
             <Button as={Link} to={`${B}/sale`} icon={Plus}>

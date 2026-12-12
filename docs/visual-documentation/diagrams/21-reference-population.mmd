@@ -1,0 +1,18 @@
+flowchart LR
+  subgraph RefEdges[Declared ObjectId refs in schemas]
+    OR[orders.customerId] -->|populate in order service| CU[customers]
+    OR -->|items[].productId ref; embedded line| PR[products]
+    ME[messages.customerId] -->|populate customer projection| CU
+    ME -->|replyTo self ref populated| ME
+    CO[conversations.customerId] -->|populate in conversation service| CU
+    CO -->|assignedTo populated| U[users]
+    SAL[system_audit_logs] -->|populate actorUserId| U
+    SAL -->|populate incidentId| INC[system_incidents]
+  end
+  subgraph AppEdges[Associations not guaranteed by populate]
+    ME -.->|conversationId has no schema ref; query by value only| CO
+    JE[journalentries.refType + refId] -.->|polymorphic APP link| Any[Source entity varies]
+    AP[approvals.refModel + refId] -.->|polymorphic APP link| Any
+    BILL[users.subscription.plan string] -.->|match by plan code / version| PLAN[plans]
+  end
+  NOTE[Only populate() calls verified in code are shown. Other declared refs can be queried or populated where the handler explicitly does so; a schema ref alone does not cause an automatic join.]

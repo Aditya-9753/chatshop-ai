@@ -58,7 +58,7 @@ exports.exportCsv = handle(async (req, res) => {
 exports.backup = handle(async (req, res) => {
   const data = await adminTools.backup();
   await audit(req, "data.backup", { details: `${data.counts.users} users, ${data.counts.orders} orders` });
-  res.setHeader("Content-Disposition", `attachment; filename="chatshop-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.setHeader("Content-Disposition", `attachment; filename="converzi-backup-${new Date().toISOString().slice(0, 10)}.json"`);
   return res.json(data);
 });
 

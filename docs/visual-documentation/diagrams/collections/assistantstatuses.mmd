@@ -1,0 +1,14 @@
+%% Collection: assistantstatuses; model: AssistantStatus. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: AdminAssistant status] --> API[API / ingress: assistant]
+  API --> S[Backend service: assistant stats]
+  S --> C[MongoDB collection: assistantstatuses]
+  Create[Create: Upsert singleton status] --> S
+  Read[Read: Admin assistant status endpoint] --> S
+  Update[Update: lastSuccess/lastError updates] --> S
+  Delete[Delete: No direct delete route] --> S
+  Refs[Relationship / embedded data: No refs; singleton key; embedded status snapshots] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

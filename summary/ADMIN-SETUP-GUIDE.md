@@ -7,7 +7,7 @@ Since this is a developer/super admin dashboard, you need to manually create an 
 ### Option 1: Using MongoDB Compass or MongoDB Shell
 
 1. Open MongoDB Compass or connect to your MongoDB database
-2. Navigate to your database (usually `chatshop` or similar)
+2. Navigate to your database (usually `converzi` or similar)
 3. Find the `users` collection
 4. Either:
    - **Create a new admin user** by inserting a document with `role: "admin"`

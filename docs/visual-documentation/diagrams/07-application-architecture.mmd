@@ -1,0 +1,27 @@
+flowchart TB
+  Browser[React + Vite SPA]
+  subgraph Frontend[Frontend modules]
+    Auth[Auth and account]
+    CRM[Customers, inbox, products, orders, analytics]
+    Billing[Platform billing and EMI billing]
+    Admin[Platform admin and System Guardian]
+    Client[Axios API services + Socket.IO client]
+  end
+  Browser --> Frontend
+  Auth --> Client
+  CRM --> Client
+  Billing --> Client
+  Admin --> Client
+  Client -->|HTTP JSON / JWT| Nginx[Nginx reverse proxy optional]
+  Nginx --> API[Express app]
+  API --> MW[Helmet, CORS, rate limit, monitoring, auth / RBAC]
+  MW --> Routes[Router modules]
+  Routes --> C[Controllers / route handlers]
+  C --> S[Domain services]
+  S --> Models[Mongoose models]
+  Models --> Mongo[(MongoDB)]
+  S <--> Redis[(Redis + BullMQ when configured)]
+  S --> Ext[Meta, Razorpay, email/SMS, AI providers, Cloudinary]
+  Worker[Worker process] --> S
+  API --> RT[Socket.IO]
+  RT --> Client

@@ -8,7 +8,7 @@ import { formatDate, formatDateTime } from "../../utils/format";
 import { runOAuthPopup, runWhatsAppSignup } from "./metaConnect";
 
 // Settings → Integrations → Social channels. Each channel connects with
-// Meta's own sign-in; ChatShop never asks for (or shows) an access token.
+// Meta's own sign-in; Converzi never asks for (or shows) an access token.
 
 const CHANNEL_INFO = {
   whatsapp: {
@@ -204,7 +204,7 @@ function ChannelCard({ channel, config, onChanged, pendingAction, setPendingActi
             <HealthLine channel={channel} />
             {channel.authType === "manual" && (
               <Alert tone="warning" title="Reconnect with Meta sign-in">
-                This channel was connected with a pasted access token. Reconnect it so ChatShop can keep the connection healthy and renew access
+                This channel was connected with a pasted access token. Reconnect it so Converzi can keep the connection healthy and renew access
                 automatically.
               </Alert>
             )}
@@ -419,7 +419,7 @@ export default function ChannelSettings() {
       <div>
         <h2 className="text-base font-semibold text-fg">Social channels</h2>
         <p className="mt-0.5 text-caption text-fg-muted">
-          Connect your accounts with Meta's secure sign-in. Messages from every channel arrive in one inbox; ChatShop never sees your passwords.
+          Connect your accounts with Meta's secure sign-in. Messages from every channel arrive in one inbox; Converzi never sees your passwords.
         </p>
       </div>
       {anyNeedsAttention && (

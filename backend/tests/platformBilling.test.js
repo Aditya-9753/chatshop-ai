@@ -1,4 +1,4 @@
-// Platform billing (ChatShop AI -> shop) end to end through the HTTP API
+// Platform billing (Converzi -> shop) end to end through the HTTP API
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
@@ -15,7 +15,7 @@ before(async () => {
   process.env.PAYMENT_GATEWAY = "mock";
   process.env.RAZORPAY_WEBHOOK_SECRET = WEBHOOK_SECRET;
   process.env.RAZORPAY_KEY_SECRET = "rzp-secret-test";
-  app = await startApp("chatshop-test-platform-billing");
+  app = await startApp("converzi-test-platform-billing");
   User = require("../src/models/User.model");
   Order = require("../src/models/Order.model");
   Product = require("../src/models/Product.model");
@@ -99,7 +99,7 @@ test("billing settings: GSTIN sets the state, bad values are refused", async () 
   assert.equal((await root.put("/api/admin/billing-settings", { gstin: "123" })).status, 422);
   assert.equal((await root.put("/api/admin/billing-settings", { gstRatePct: 17 })).status, 422);
   assert.equal((await root.put("/api/admin/billing-settings", { gstin: "23ABCDE1234F1Z5", stateCode: "27" })).status, 422);
-  const saved = await root.put("/api/admin/billing-settings", { legalName: "ChatShop AI Pvt Ltd", gstin: "23AAACC1234A1Z5", address: "Bhopal", sac: "998314" });
+  const saved = await root.put("/api/admin/billing-settings", { legalName: "Converzi Pvt Ltd", gstin: "23AAACC1234A1Z5", address: "Bhopal", sac: "998314" });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.data.stateCode, "23");
   assert.equal(saved.body.data.gstRegistered, true);
@@ -207,10 +207,10 @@ test("Razorpay webhook: signature checked on the raw body, amounts checked, each
     assert.equal(invoices[0].cgstPaise, 0);
     assert.equal((await User.findById(shopB.user.id)).subscription.plan, "starter");
 
-    // Unknown orders (not a ChatShop plan payment) are acknowledged and ignored
+    // Unknown orders (not a Converzi plan payment) are acknowledged and ignored
     const other = await signedWebhook(capturedEvent("order_someone_else", 500));
     assert.equal(other.status, 200);
-    assert.match(other.body.data.ignored, /not a ChatShop/);
+    assert.match(other.body.data.ignored, /not a Converzi/);
   } finally {
     restore();
     process.env.PAYMENT_GATEWAY = "mock";
@@ -316,7 +316,7 @@ test("refunds: capped at what was paid, credit note linked; shop pays a due invo
 
 test("revenue overview adds up from platform records only; reconciliation finds and repairs problems", async () => {
   const root = as(superToken);
-  // A shop's own sale is never ChatShop revenue
+  // A shop's own sale is never Converzi revenue
   await Order.create({ userId: shopA.user.id, customerId: new mongoose.Types.ObjectId(), orderNumber: "ORD-BIG", items: [{ name: "Phone", quantity: 1, price: 100000, total: 100000 }], subtotal: 100000, total: 100000, status: "delivered", paymentStatus: "paid", platform: "store" });
 
   const res = await root.get("/api/admin/revenue/overview");

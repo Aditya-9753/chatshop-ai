@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, FileText, MessageSquare, Printer, Trash2 } from "lucide-react";
+import { Check, FileText, MessageSquare, Paintbrush, Printer, Trash2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../components/Toast";
 import { Button, ChannelBadge, cn, ConfirmDialog, DetailRow, Drawer, SectionLabel, Select, StatusPill } from "../../components/ui";
 import { formatCurrency, formatDateTime } from "../../utils/format";
 import { printInvoice } from "./invoice";
+import { printCustomInvoice } from "./customInvoice";
 
 export const ORDER_STEPS = ["pending", "confirmed", "processing", "shipped", "delivered"];
 
@@ -82,6 +83,13 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
               onClick={() => printInvoice(order, user) || toast.error("Allow pop-ups to print the invoice")}
             >
               Invoice
+            </Button>
+            <Button
+              variant="ghost"
+              icon={Paintbrush}
+              onClick={() => printCustomInvoice(order, user) || toast.error("Allow pop-ups to print the custom invoice")}
+            >
+              Custom invoice
             </Button>
             {nextStep && order.status !== "cancelled" && (
               <Button icon={Check} loading={saving === "status"} onClick={() => update("status", nextStep)}>

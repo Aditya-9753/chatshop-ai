@@ -1,0 +1,14 @@
+%% Collection: plans; model: Plan. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: PlanBilling, Admin Billing Plans] --> API[API / ingress: platform billing]
+  API --> S[Backend service: billing plans service]
+  S --> C[MongoDB collection: plans]
+  Create[Create: POST /api/admin/plans] --> S
+  Read[Read: GET /api/subscriptions/plans; GET /api/admin/plans] --> S
+  Update[Update: PATCH /api/admin/plans/:code (new version) ] --> S
+  Delete[Delete: Deactivation/version path; no delete route] --> S
+  Refs[Relationship / embedded data: createdBy -> User; subscription stores code/version as values] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

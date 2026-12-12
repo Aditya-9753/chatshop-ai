@@ -131,7 +131,7 @@ export default function Plans() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-caption text-fg-muted">What shops pay ChatShop. Limits are checked on the server when a shop adds products, staff or invoices.</p>
+        <p className="max-w-2xl text-caption text-fg-muted">What shops pay Converzi. Limits are checked on the server when a shop adds products, staff or invoices.</p>
         <Button icon={Plus} onClick={() => setEditing(null)}>
           New plan
         </Button>

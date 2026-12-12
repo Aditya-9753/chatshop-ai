@@ -1,0 +1,14 @@
+%% Collection: customroles; model: CustomRole. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Staff Settings] --> API[API / ingress: EMI]
+  API --> S[Backend service: team service, RBAC]
+  S --> C[MongoDB collection: customroles]
+  Create[Create: Custom role creation route] --> S
+  Read[Read: Staff role and permission reads] --> S
+  Update[Update: Role permission/active update] --> S
+  Delete[Delete: UNKNOWN] --> S
+  Refs[Relationship / embedded data: createdBy User; tenantId injected; User.emiRoles[].customRoleId -> CustomRole] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

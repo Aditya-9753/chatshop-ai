@@ -1,7 +1,7 @@
 const axios = require("axios");
 const { GRAPH_API_URL, toMetaError, ChannelError } = require("../utils/meta");
 
-// ChatShop's own WhatsApp number (the "Business Assistant" number), through
+// Converzi's own WhatsApp number (the "Business Assistant" number), through
 // the WhatsApp Cloud API. Credentials come only from the environment; the
 // token never reaches the browser and is never logged (toMetaError drops
 // request details).
@@ -131,8 +131,9 @@ async function downloadMedia(mediaId, kind) {
   const mimeType = String(meta.mime_type || "").split(";")[0].trim().toLowerCase();
   if (!rules.types.includes(mimeType)) throw new ChannelError("UNSUPPORTED_MEDIA", `Files of type ${mimeType || "unknown"} aren't supported.`);
   if (meta.file_size && Number(meta.file_size) > rules.maxBytes) throw new ChannelError("MEDIA_TOO_LARGE", "This file is too large.");
-  // Only ever download from Meta's own CDN
-  if (!/^https:\/\/([a-z0-9-]+\.)*(fbcdn\.net|facebook\.com|whatsapp\.net)\//i.test(String(meta.url || ""))) {
+  // Only ever download from Meta's own CDN (WhatsApp media is served from
+  // lookaside.fbsbx.com)
+  if (!/^https:\/\/([a-z0-9-]+\.)*(fbcdn\.net|fbsbx\.com|facebook\.com|whatsapp\.net)\//i.test(String(meta.url || ""))) {
     throw new ChannelError("UNTRUSTED_MEDIA_URL", "Unexpected media location.");
   }
 

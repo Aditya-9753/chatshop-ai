@@ -13,7 +13,7 @@ Redesigned to match **Google Admin Console** and professional CRM admin panels w
 
 ## 🔐 Admin Login Credentials
 
-**Email:** `admin@chatshopai.com`  
+**Email:** `admin@converzi.com`  
 **Password:** `Admin@12345`
 
 ---

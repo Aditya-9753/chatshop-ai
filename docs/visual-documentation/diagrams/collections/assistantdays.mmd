@@ -1,0 +1,14 @@
+%% Collection: assistantdays; model: AssistantDay. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: AdminAssistant stats] --> API[API / ingress: assistant]
+  API --> S[Backend service: assistant stats]
+  S --> C[MongoDB collection: assistantdays]
+  Create[Create: Upsert aggregate per day] --> S
+  Read[Read: Admin assistant stats endpoint] --> S
+  Update[Update: $inc rollup update] --> S
+  Delete[Delete: No direct delete route] --> S
+  Refs[Relationship / embedded data: No refs; keyed by date] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

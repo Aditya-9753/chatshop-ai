@@ -8,7 +8,7 @@ const reportService = require("../services/report.service");
 const productService = require("../services/product.service");
 const customerService = require("../services/customer.service");
 const orderService = require("../services/order.service");
-const { REVENUE_MATCH } = require("../utils/revenue");
+const { REVENUE_MATCH, ORDER_MATCH } = require("../utils/revenue");
 const { prepareBill, createBill, fmt } = require("./billing");
 const pdf = require("./pdf");
 
@@ -33,6 +33,41 @@ const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 class ToolError extends Error {}
 
 // ---------- helpers ----------
+
+// What each customer really bought, from the orders themselves (the counters
+// stored on Customer can lag behind). Cancelled orders don't count; "paid" is
+// what has been paid. Map of customerId → { orders, purchased, paid, lastOrder }
+async function purchaseTotals(userId, customerIds) {
+  const match = { userId: new mongoose.Types.ObjectId(String(userId)), customerId: { $ne: null }, ...ORDER_MATCH };
+  if (customerIds) match.customerId = { $in: customerIds.map((id) => new mongoose.Types.ObjectId(String(id))) };
+  const rows = await Order.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: "$customerId",
+        orders: { $sum: 1 },
+        purchased: { $sum: "$total" },
+        paid: { $sum: { $cond: [{ $eq: ["$paymentStatus", REVENUE_MATCH.paymentStatus] }, "$total", 0] } },
+        lastOrder: { $max: "$createdAt" },
+      },
+    },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r]));
+}
+
+const customerView = (c, totals) => {
+  const t = totals.get(String(c._id));
+  return {
+    id: String(c._id),
+    name: c.name,
+    phone: c.phone || null,
+    channel: c.platform || null,
+    orders: t?.orders || 0,
+    totalPurchased: Math.round((t?.purchased || 0) * 100) / 100,
+    unpaid: Math.round(((t?.purchased || 0) - (t?.paid || 0)) * 100) / 100,
+    lastOrder: t?.lastOrder ? istDate(t.lastOrder) : null,
+  };
+};
 
 const productView = (p) => ({ id: String(p._id), name: p.name, stock: p.stock || 0, price: p.price, sku: p.sku || null, category: p.category || null, active: p.isActive !== false });
 
@@ -144,7 +179,7 @@ async function salesFor(userId, period, from, to) {
             grossProfit: Math.round((profit.costedRevenue - profit.cost) * 100) / 100,
             basedOnSalesWorth: Math.round(profit.costedRevenue * 100) / 100,
             coveragePct: Math.round(coverage * 100),
-            note: coverage < 1 ? "Only items with a cost price are counted; add cost prices to products for full profit." : "Expenses (rent, salaries) aren't recorded in ChatShop, so this is gross profit.",
+            note: coverage < 1 ? "Only items with a cost price are counted; add cost prices to products for full profit." : "Expenses (rent, salaries) aren't recorded in Converzi, so this is gross profit.",
           }
         : { note: "No cost prices recorded, so profit can't be calculated. Add each product's cost price to see profit." },
     note: "Revenue counts paid orders, excluding cancelled ones.",
@@ -555,17 +590,57 @@ const TOOLS = [
     name: "search_customers",
     group: "customers",
     kind: "read",
-    description: "Find customers by name or phone number. Returns ids, phone, order count and total spent.",
+    description: "Find customers by name or phone number (part of a name works). Returns ids, phone, orders and how much each has bought (from real orders).",
     parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
     schema: z.object({ query: z.string().trim().min(1).max(80) }),
     run: async (ctx, { query }) => {
       const digits = query.replace(/\D/g, "");
-      const filter = {
-        userId: ctx.userId,
-        $or: [{ name: new RegExp(escapeRegex(query), "i") }, ...(digits.length >= 4 ? [{ phone: new RegExp(digits.split("").map(escapeRegex).join("\\D*")) }] : [])],
+      // Every word must match, in any order ("rohan goyal", "goyal rohan")
+      const words = query.replace(/[+\d]/g, " ").split(/\s+/).filter((w) => w.length > 1);
+      const or = [];
+      if (words.length) or.push({ $and: words.map((w) => ({ name: new RegExp(escapeRegex(w), "i") })) });
+      if (digits.length >= 4) or.push({ phone: new RegExp(digits.slice(-10).split("").map(escapeRegex).join("\\D*")) });
+      if (!or.length) return { matches: [] };
+      const customers = await Customer.find({ userId: ctx.userId, $or: or }).sort({ updatedAt: -1 }).limit(10).lean();
+      const totals = await purchaseTotals(ctx.userId, customers.map((c) => c._id));
+      return { matches: customers.map((c) => customerView(c, totals)) };
+    },
+  },
+  {
+    name: "list_customers",
+    group: "customers",
+    kind: "read",
+    description:
+      "All customers with how much each has bought (from real orders): use it for 'all customers', 'top customers', 'who bought the most', 'who hasn't paid'. sort: top_buyers (default), recent, unpaid, name. onlyBuyers: only customers with at least one order.",
+    parameters: {
+      type: "object",
+      properties: {
+        sort: { type: "string", enum: ["top_buyers", "recent", "unpaid", "name"] },
+        onlyBuyers: { type: "boolean" },
+        limit: { type: "integer", description: "Default 30, at most 50" },
+      },
+    },
+    schema: z.object({ sort: z.enum(["top_buyers", "recent", "unpaid", "name"]).optional(), onlyBuyers: z.boolean().optional(), limit: z.number().int().min(1).max(50).optional() }),
+    run: async (ctx, { sort = "top_buyers", onlyBuyers = false, limit = 30 }) => {
+      const [customers, totals] = await Promise.all([Customer.find({ userId: ctx.userId }).select("name phone platform createdAt").lean(), purchaseTotals(ctx.userId)]);
+      let rows = customers.map((c) => customerView(c, totals));
+      if (onlyBuyers || sort === "unpaid") rows = rows.filter((r) => r.orders > 0);
+      if (sort === "unpaid") rows = rows.filter((r) => r.unpaid > 0);
+      const by = {
+        top_buyers: (a, b) => b.totalPurchased - a.totalPurchased || a.name.localeCompare(b.name),
+        recent: (a, b) => String(b.lastOrder || "").localeCompare(String(a.lastOrder || "")) || b.totalPurchased - a.totalPurchased,
+        unpaid: (a, b) => b.unpaid - a.unpaid,
+        name: (a, b) => a.name.localeCompare(b.name),
+      }[sort];
+      rows.sort(by);
+      const buyers = rows.filter((r) => r.orders > 0);
+      return {
+        totalCustomers: customers.length,
+        customersWhoBought: [...totals.keys()].length,
+        totalPurchasedByAll: Math.round(buyers.reduce((s, r) => s + r.totalPurchased, 0) * 100) / 100,
+        showing: Math.min(limit, rows.length),
+        customers: rows.slice(0, limit),
       };
-      const customers = await Customer.find(filter).sort({ lastMessageDate: -1, updatedAt: -1 }).limit(8).lean();
-      return { matches: customers.map((c) => ({ id: String(c._id), name: c.name, phone: c.phone || null, email: c.email || null, orders: c.totalOrders || 0, totalSpent: c.totalSpent || 0 })) };
     },
   },
   {
@@ -577,9 +652,10 @@ const TOOLS = [
     schema: z.object({ customerId: objectId }),
     run: async (ctx, { customerId }) => {
       const customer = await ownCustomer(ctx.userId, customerId);
-      const orders = await Order.find({ userId: ctx.userId, customerId }).sort({ createdAt: -1 }).limit(10).lean();
+      const [orders, totals] = await Promise.all([Order.find({ userId: ctx.userId, customerId }).sort({ createdAt: -1 }).limit(10).lean(), purchaseTotals(ctx.userId, [customer._id])]);
+      const view = customerView(customer, totals);
       return {
-        customer: { name: customer.name, phone: customer.phone || null, email: customer.email || null, since: istDate(customer.createdAt), orders: customer.totalOrders || 0, totalSpent: customer.totalSpent || 0 },
+        customer: { name: customer.name, phone: customer.phone || null, email: customer.email || null, since: istDate(customer.createdAt), orders: view.orders, totalPurchased: view.totalPurchased, unpaid: view.unpaid },
         orders: orders.map((o) => ({ orderNumber: o.orderNumber, items: o.items.map((i) => `${i.name} × ${i.quantity}`), total: o.total, status: o.status, payment: o.paymentStatus, date: istDate(o.createdAt) })),
       };
     },
@@ -650,13 +726,14 @@ const TOOLS = [
     group: "billing",
     kind: "write",
     description:
-      "Prepare a bill for a customer: items are productId + quantity (ids from search_products), customerId from search_customers. paymentMethod cash (default), upi or unpaid. Prices come from the catalog; never pass prices.",
+      "Prepare a bill for a customer: items are productId + quantity (ids from search_products), customerId from search_customers. paymentMethod cash (default), upi or unpaid. Prices come from the catalog; never pass prices. withoutGst: true only when the owner asks for a bill without GST (bina GST / non-GST / kacha bill). After the owner confirms, the bill PDF is sent automatically.",
     parameters: {
       type: "object",
       properties: {
         customerId: { type: "string" },
         items: { type: "array", items: { type: "object", properties: { productId: { type: "string" }, quantity: { type: "integer" } }, required: ["productId", "quantity"] } },
         paymentMethod: { type: "string", enum: ["cash", "upi", "unpaid"] },
+        withoutGst: { type: "boolean" },
       },
       required: ["customerId", "items"],
     },
@@ -664,6 +741,7 @@ const TOOLS = [
       customerId: objectId,
       items: z.array(z.object({ productId: objectId, quantity: z.number().int().min(1).max(1000) })).min(1).max(30),
       paymentMethod: z.enum(["cash", "upi", "unpaid"]).optional(),
+      withoutGst: z.boolean().optional(),
     }),
     prepare: async (ctx, args) => {
       const { payload, summary } = await prepareBill(ctx.userId, args);
@@ -707,9 +785,9 @@ const TOOLS = [
 ];
 
 const HIGH_RISK_REPLY = {
-  delete_product: "Deleting products isn't possible from WhatsApp, to keep your shop safe. Open ChatShop → Products, and delete it there.",
-  delete_customer: "Deleting customers isn't possible from WhatsApp. Open ChatShop → Customers to do it.",
-  update_business_settings: "Business settings can only be changed in the ChatShop dashboard (Settings → Profile), where you're signed in.",
+  delete_product: "Deleting products isn't possible from WhatsApp, to keep your shop safe. Open Converzi → Products, and delete it there.",
+  delete_customer: "Deleting customers isn't possible from WhatsApp. Open Converzi → Customers to do it.",
+  update_business_settings: "Business settings can only be changed in the Converzi dashboard (Settings → Profile), where you're signed in.",
 };
 
 // ---------- what runs after confirmation ----------

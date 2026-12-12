@@ -58,7 +58,7 @@ function exportReport(report, range) {
   const last = new Date(range.end.getTime() - 1);
   const k = report.kpis;
   const lines = [
-    ["ChatShop report", `${day(range.start)} to ${day(last)}`],
+    ["Converzi report", `${day(range.start)} to ${day(last)}`],
     [],
     ["Metric", "This period", "Previous period"],
     ["Revenue", k.revenue.current, k.revenue.previous],

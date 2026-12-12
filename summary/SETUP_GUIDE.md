@@ -1,4 +1,4 @@
-# Complete Setup Guide - ChatShop AI
+# Complete Setup Guide - Converzi
 
 ## Project Structure
 
@@ -141,9 +141,9 @@ Edit `.env` with your actual credentials:
 
 ```env
 # Required - MongoDB
-MONGODB_URI=mongodb://localhost:27017/chatshop-ai
+MONGODB_URI=mongodb://localhost:27017/converzi-ai
 # Or use MongoDB Atlas:
-# MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/chatshop-ai
+# MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/converzi-ai
 
 # Required - JWT Secret
 JWT_SECRET=your-super-secret-jwt-key-change-this
@@ -209,7 +209,7 @@ Default admin user created
 
 **Default Admin Login:**
 
-- Email: admin@chatshopai.com
+- Email: admin@converzi.com
 - Password: Admin@123456
 
 ### Step 5: Start Frontend
@@ -332,7 +332,7 @@ Invoke-RestMethod -Uri "http://localhost:3001/api/users/profile" -Method GET -He
 
 ### Auto-generated on First Run:
 
-- Admin user (admin@chatshopai.com)
+- Admin user (admin@converzi.com)
 - Indexes for performance optimization
 
 ## Security Features

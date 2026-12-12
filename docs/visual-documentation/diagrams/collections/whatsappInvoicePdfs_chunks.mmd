@@ -1,0 +1,14 @@
+%% Collection: whatsappInvoicePdfs.chunks; model: GridFS chunks. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: No direct UI] --> API[API / ingress: WhatsApp billing]
+  API --> S[Backend service: MongoDB GridFS driver]
+  S --> C[MongoDB collection: whatsappInvoicePdfs.chunks]
+  Create[Create: GridFS upload writes chunks] --> S
+  Read[Read: GridFS streams chunks by file id] --> S
+  Update[Update: Immutable chunk writes] --> S
+  Delete[Delete: Removed with GridFS file delete] --> S
+  Refs[Relationship / embedded data: files_id -> whatsappInvoicePdfs.files._id; many chunks per file] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

@@ -38,6 +38,10 @@ async function loadSale(req, storeId, body) {
 
   const customer = await Customer.findOne({ _id: body.customerId, userId: tenantId });
   if (!customer) throw new AppError(404, "Customer nahi mila");
+  // Skipping GST is the owner's or a Store Admin's call, not a cashier's
+  if (body.withoutGst === true && !can(req, "invoice.discount", store._id)) {
+    throw new AppError(403, "Bina GST bill sirf owner ya Store Admin bana sakta hai");
+  }
 
   const productIds = [...new Set(body.items.map((i) => String(i.productId)))];
   const products = await Product.find({ _id: { $in: productIds }, userId: tenantId, isActive: true });
@@ -88,6 +92,7 @@ async function loadSale(req, storeId, body) {
     items,
     canDiscount: can(req, "invoice.discount", store._id),
     payments: body.payments || [],
+    withoutGst: body.withoutGst === true,
     finance: {
       ...(body.finance || { type: "NONE" }),
       partner: partner && { name: partner.name, subventionPct: partner.subventionPct, active: partner.active },
@@ -104,7 +109,7 @@ async function previewSale(req, storeId, body) {
 
 /**
  * Save one sale: invoice, payments, EMI contract + installments or NBFC case,
- * IMEIs marked SOLD, stock, the matching ChatShop order, journals and audit,
+ * IMEIs marked SOLD, stock, the matching Converzi order, journals and audit,
  * all in one transaction. The same Idempotency-Key returns the first result.
  */
 async function createSale(req, storeId, body, idempotencyKey) {

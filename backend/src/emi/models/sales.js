@@ -3,7 +3,7 @@ const { tenantScope, Money } = require("../plugins/tenantScope");
 
 const { ObjectId } = mongoose.Schema.Types;
 
-// Customers and products are ChatShop's own collections (with KYC and GST
+// Customers and products are Converzi's own collections (with KYC and GST
 // fields added); this file holds what the counter sale adds on top.
 
 // One physical unit of a serialized product (a phone, by IMEI)
@@ -22,6 +22,7 @@ const inventoryItemSchema = new mongoose.Schema(
 inventoryItemSchema.plugin(tenantScope);
 inventoryItemSchema.index({ tenantId: 1, imei: 1 }, { unique: true });
 inventoryItemSchema.index({ tenantId: 1, storeId: 1, productId: 1, status: 1 });
+inventoryItemSchema.index({ tenantId: 1, productId: 1, status: 1 });
 
 const lineSchema = new mongoose.Schema(
   {
@@ -65,6 +66,8 @@ const invoiceSchema = new mongoose.Schema(
     balanceDue: Money(),
     dueDate: String, // YYYY-MM-DD
     interState: Boolean,
+    // GST: a tax invoice. NONE: a bill without GST (no tax split out)
+    taxMode: { type: String, enum: ["GST", "NONE"], default: "GST" },
     financeType: { type: String, enum: ["NONE", "SHOP_EMI", "NBFC", "CREDIT"], default: "NONE" },
     status: {
       type: String,
@@ -73,7 +76,7 @@ const invoiceSchema = new mongoose.Schema(
     },
     emiContractId: { type: ObjectId, ref: "EmiContract", default: null },
     nbfcCaseId: { type: ObjectId, ref: "NbfcCase", default: null },
-    orderId: { type: ObjectId, ref: "Order", default: null }, // the matching ChatShop order
+    orderId: { type: ObjectId, ref: "Order", default: null }, // the matching Converzi order
     idempotencyKey: String,
     note: String,
     createdBy: { type: ObjectId, ref: "User" },
@@ -88,6 +91,14 @@ invoiceSchema.index({ tenantId: 1, idempotencyKey: 1 }, { unique: true, partialF
 invoiceSchema.index({ tenantId: 1, storeId: 1, createdAt: -1 });
 invoiceSchema.index({ tenantId: 1, customerId: 1 });
 invoiceSchema.index({ tenantId: 1, balanceDue: 1, dueDate: 1 });
+invoiceSchema.index(
+  { tenantId: 1, status: 1, dueDate: 1 },
+  { name: "shop_due_list" },
+);
+invoiceSchema.index(
+  { tenantId: 1, storeId: 1, status: 1, dueDate: 1 },
+  { name: "shop_store_due_list" },
+);
 
 const paymentSchema = new mongoose.Schema(
   {

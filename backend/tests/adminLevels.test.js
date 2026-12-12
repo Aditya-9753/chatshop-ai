@@ -7,7 +7,7 @@ let app, superToken, shop, User;
 const login = (email, password) => request(app).post("/api/auth/login").send({ email, password });
 
 before(async () => {
-  app = await startApp("chatshop-test-adminlevels");
+  app = await startApp("converzi-test-adminlevels");
   User = require("../src/models/User.model");
   const admin = await registerUser(app, { name: "Root Admin", email: "root@example.com" });
   await User.updateOne({ _id: admin.user.id }, { role: "admin" });

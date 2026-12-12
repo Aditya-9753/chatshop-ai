@@ -1,0 +1,27 @@
+sequenceDiagram
+  actor U as Signed-in user
+  participant FE as Settings pages / AuthContext
+  participant API as Express /api/users
+  participant Auth as protect + owner/admin gates
+  participant C as User controller
+  participant S as User service
+  participant M as User model
+  participant DB as MongoDB users
+  U->>FE: Open profile or account/channel settings
+  FE->>API: GET /profile with bearer JWT
+  API->>Auth: Verify token and current user
+  Auth-->>C: Attach req.user
+  C->>DB: Read current user by authenticated _id
+  DB-->>C: User document
+  C-->>FE: Sanitized profile JSON (secrets removed)
+  U->>FE: Save profile/business/channel settings
+  FE->>API: PUT /profile or channel-config endpoint
+  API->>Auth: JWT + ownerOnly / superAdminOnly where required
+  Auth-->>C: Authorized request
+  C->>S: Validate and update allowed fields
+  S->>M: Save user document
+  M->>DB: Update scoped document by _id
+  DB-->>M: Updated document
+  M-->>S: toJSON strips password, OTPs, 2FA secret, access tokens
+  S-->>C: Sanitized user
+  C-->>FE: Updated profile or safe validation error

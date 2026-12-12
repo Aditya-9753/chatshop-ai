@@ -1,0 +1,15 @@
+flowchart TD
+  UI[Website Chatbot or Admin Assistant] --> API[/api/assistant or /api/admin/assistant]
+  API --> Auth[Public/user/admin checks and request validation]
+  Auth --> Accept[Create AssistantRequest with idempotency hash and TTL expiry]
+  Accept --> Facts[Assistant service gathers business facts via domain services]
+  Facts --> Planner[Planner chooses AI or rules and builds tasks]
+  Planner --> Executor[Task executor validates permissions and executes actions]
+  Executor -->|business reads/writes| Domain[CRM or billing services and scoped models]
+  Executor -->|answer generation| Provider[Configured AI provider]
+  Provider --> Result[Persist completion, status, timings, and taskResults]
+  Domain --> Result
+  Result --> Stats[assistantdays aggregate and assistantstatuses snapshot]
+  Stats --> Poll[Return or poll request result]
+  Poll --> UI
+  Expire[TTL monitor after expiresAt] -.-> Accept

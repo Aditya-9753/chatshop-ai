@@ -1,0 +1,14 @@
+%% Collection: reserved_emails; model: ReservedEmail. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: No direct module] --> API[API / ingress: auth]
+  API --> S[Backend service: auth service]
+  S --> C[MongoDB collection: reserved_emails]
+  Create[Create: Account deletion reserves email] --> S
+  Read[Read: Registration duplicate guard] --> S
+  Update[Update: No ordinary update route] --> S
+  Delete[Delete: No ordinary delete route] --> S
+  Refs[Relationship / embedded data: previousUserId -> User; unique email] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

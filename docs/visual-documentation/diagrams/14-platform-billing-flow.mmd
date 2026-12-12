@@ -1,0 +1,23 @@
+sequenceDiagram
+  actor U as Shop owner
+  participant FE as Frontend PlanBilling
+  participant API as Subscription API
+  participant Auth as JWT and access checks
+  participant S as Billing services
+  participant DB as MongoDB models
+  participant RP as Razorpay
+  U->>FE: Choose plan and interval
+  FE->>API: Create checkout request
+  API->>Auth: Verify user and scope
+  Auth-->>API: Authenticated user
+  API->>S: Resolve active plan and create invoice/order
+  S->>DB: Read plans; write platforminvoices and payment intent
+  S->>RP: Create/verify checkout or subscription
+  RP-->>FE: Checkout result / callback
+  FE->>API: Submit payment confirmation
+  API->>S: Verify signature and idempotency
+  S->>DB: Write platformpayments and paymentevents; update users.subscription
+  RP->>API: Signed webhook event
+  API->>S: Reconcile event
+  S->>DB: Persist event, invoice/payment/refund/subscription state
+  API-->>FE: Normalized status response

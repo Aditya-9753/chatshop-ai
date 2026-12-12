@@ -155,8 +155,8 @@ async function runExpiryJob(now = new Date()) {
       const left = daysLeft(u.subscription.endDate, now.getTime());
       await sendEmail({
         to: u.email,
-        subject: `Your ChatShop ${u.subscription.trial ? "trial" : "plan"} ends in ${left} day${left === 1 ? "" : "s"}`,
-        text: `Hi ${u.name},\n\nYour ChatShop ${u.subscription.trial ? "free trial" : `${u.subscription.plan} plan`} ends on ${istDate(u.subscription.endDate)}. Renew from Settings → Billing to keep your inbox, orders and billing running.\n\nYour data stays safe either way.\n\n— ChatShop AI`,
+        subject: `Your Converzi ${u.subscription.trial ? "trial" : "plan"} ends in ${left} day${left === 1 ? "" : "s"}`,
+        text: `Hi ${u.name},\n\nYour Converzi ${u.subscription.trial ? "free trial" : `${u.subscription.plan} plan`} ends on ${istDate(u.subscription.endDate)}. Renew from Settings → Billing to keep your inbox, orders and billing running.\n\nYour data stays safe either way.\n\n— Converzi`,
       });
       await logEvent({ merchantId: u._id, type: "REMINDER_SENT", planCode: u.subscription.plan, periodEnd: u.subscription.endDate, dedupeKey });
       summary.reminded += 1;

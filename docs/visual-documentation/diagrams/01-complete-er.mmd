@@ -1,0 +1,138 @@
+%% Collection names below are runtime catalog names. Labels on arrows state cardinality/ref evidence.
+flowchart TB
+  subgraph CRM[CRM and commerce collections]
+    U[users<br/>_id PK, email]
+    CU[customers<br/>_id PK, userId FK]
+    CO[conversations<br/>_id PK, userId/customerId FK]
+    ME[messages<br/>_id PK, userId/customerId FK]
+    PR[products<br/>_id PK, userId FK]
+    OR[orders<br/>_id PK, userId/customerId FK]
+    INN[internalnotes<br/>_id PK, userId/customerId/createdBy FK]
+    AN[announcements<br/>_id PK, recipients[]/sentBy User refs]
+    AL[auditlogs<br/>_id PK, actor/tenantId User refs]
+    PS[platformsettings<br/>_id PK]
+    U -->|1:N userId| CU
+    U -->|1:N userId| CO
+    U -->|1:N userId| ME
+    U -->|1:N userId| PR
+    U -->|1:N userId| OR
+    U -->|1:N recipient via embedded recipients[]; M:N| AN
+    U -->|1:N sentBy| AN
+    U -.->|1:N actor / tenantId; entityId is polymorphic UNKNOWN| AL
+    CU -->|1:N customerId| CO
+    CU -->|1:N customerId| ME
+    CU -->|1:N customerId| OR
+    PR -.->|0:N items[].productId ref| OR
+    CO -.->|APP association: conversationId has no ref| ME
+    ME -.->|self ref: replyTo| ME
+  end
+  subgraph BILL[Platform subscription billing]
+    PL[plans<br/>_id PK, code/version]
+    PI[platforminvoices<br/>_id PK, merchantId FK]
+    PP[platformpayments<br/>_id PK, merchantId/invoiceId FK]
+    PE[paymentevents<br/>_id PK, gateway/eventId]
+    PF[platformrefunds<br/>_id PK, paymentId/invoiceId FK]
+    SE[subscriptionevents<br/>_id PK, merchantId/invoiceId/paymentId FK]
+    BC[billingcounters<br/>_id PK, key/seq]
+    U -->|1:N merchantId| PI
+    U -->|1:N merchantId| PP
+    U -->|1:N merchantId/actor| SE
+    PI -->|1:N paymentId / allocations[].paymentId| PP
+    PI -.->|0:N originalInvoiceId self ref| PI
+    PP -->|1:N paymentId| PF
+    PI -.->|0:N invoiceId| PF
+    PI -.->|0:N invoiceId| SE
+    PP -.->|0:N paymentId| SE
+    PL -.->|plan code/version stored as values| U
+    PE -.->|gateway identifiers in summary; no FK| PP
+  end
+  subgraph EMI[EMI and shop billing]
+    TE[tenants<br/>_id PK = owner User _id]
+    ST[stores<br/>_id PK, tenantId FK]
+    SET[settings<br/>_id PK, scope/scopeId]
+    CT[counters<br/>_id PK, tenantId FK]
+    CR[customroles<br/>_id PK, tenantId/createdBy]
+    II[inventoryitems<br/>_id PK, storeId/productId/invoiceId FK]
+    IV[invoices<br/>_id PK, storeId/customerId/orderId FK]
+    PA[payments<br/>_id PK, invoiceId/contractId/customerId FK]
+    EC[emicontracts<br/>_id PK, storeId/invoiceId/customerId FK]
+    EI[emiinstallments<br/>_id PK, contractId/storeId/customerId FK]
+    NP[nbfcpartners<br/>_id PK]
+    NC[nbfccases<br/>_id PK, invoiceId/customerId/partnerId FK]
+    JE[journalentries<br/>_id PK, storeId/createdBy FK, refId APP]
+    AP[approvals<br/>_id PK, storeId/requestedBy/decidedBy FK, refId APP]
+    NO[notifications<br/>_id PK, customerId/contractId/installmentId/messageId FK]
+    U -->|1:1 intended tenant _id reuse| TE
+    TE -->|1:N tenantId injected| ST
+    TE -.->|tenantId injected| CT
+    TE -.->|tenantId injected| CR
+    TE -.->|tenantId injected| II
+    TE -.->|tenantId injected| IV
+    TE -.->|tenantId injected| PA
+    TE -.->|tenantId injected| EC
+    TE -.->|tenantId injected| EI
+    TE -.->|tenantId injected| NC
+    TE -.->|tenantId injected| JE
+    TE -.->|tenantId injected| AP
+    TE -.->|tenantId injected| NO
+    ST -->|1:N storeId| II
+    ST -->|1:N storeId| IV
+    ST -->|1:N storeId| EC
+    ST -->|1:N storeId| EI
+    ST -->|1:N storeId| PA
+    IV -->|1:N invoiceId| PA
+    IV -->|0:N invoiceId| EC
+    EC -->|1:N contractId| EI
+    NP -->|1:N partnerId| NC
+    IV -->|1:N invoiceId| NC
+    U -.->|ref User reused as tenant id| TE
+    U -.->|createdBy/assignedAgent/ref fields| CR
+    U -.->|M:N via embedded emiRoles[].customRoleId| CR
+    U -.->|M:N via embedded emiRoles[].storeId| ST
+    U -.->|actor refs| JE
+    U -.->|requester/decider refs| AP
+    U -.->|addedBy/createdBy/receivedBy| II
+    U -.->|createdBy| IV
+    U -.->|receivedBy| PA
+    PR -.->|1:N productId| II
+    CU -.->|1:N customerId| IV
+    CU -.->|1:N customerId| EC
+    CU -.->|1:N customerId| EI
+    CU -.->|1:N customerId| NC
+    OR -.->|optional orderId| IV
+    end
+  subgraph OPS[Assistant, channel processing and system operations]
+    AR[assistantrequests<br/>_id PK, requestId, expiresAt]
+    AD[assistantdays<br/>_id PK, date]
+    AS[assistantstatuses<br/>_id PK, key]
+    WU[whatsappaiusages<br/>_id PK, userId FK]
+    WD[whatsappbilldrafts<br/>_id PK, tenant/customer/store/invoice refs]
+    WJ[whatsappbilljobs<br/>_id PK, tenant/invoice/customer/message refs]
+    WH[whatsappwebhookjobs<br/>_id PK, idempotencyKey]
+    WL[whatsappwebhooklocks<br/>_id PK, partitionKey]
+    RE[reserved_emails<br/>_id PK, email, previousUserId FK]
+    SI[system_incidents<br/>_id PK, shopId/userId/assignedTo FK]
+    EE[system_error_events<br/>_id PK, incidentId FK]
+    SA[system_audit_logs<br/>_id PK, incidentId/actorUserId FK]
+    SN[system_notifications<br/>_id PK, incidentId/recipientUserId FK]
+    SH[system_health_checks<br/>_id PK, serviceName]
+    GF[whatsappInvoicePdfs.files<br/>_id PK, filename]
+    GC[whatsappInvoicePdfs.chunks<br/>_id PK, files_id]
+    SI -->|1:N incidentId| EE
+    SI -->|1:N incidentId| SA
+    SI -->|1:N incidentId| SN
+    U -.->|userId| WU
+    U -.->|tenantId| WD
+    U -.->|tenantId| WJ
+    CU -.->|customerId| WD
+    CU -.->|customerId| WJ
+    IV -.->|invoiceId| WD
+    IV -.->|invoiceId| WJ
+    ME -.->|messageId| WJ
+    GF -->|1:N files_id| GC
+    U -.->|previousUserId| RE
+    U -.->|shopId/userId/assignedTo| SI
+    U -.->|actorUserId| SA
+    U -.->|recipientUserId| SN
+  end
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

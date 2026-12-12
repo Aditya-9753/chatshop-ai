@@ -15,6 +15,7 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  Switch,
   Tabs,
   cn,
 } from "../../components/ui";
@@ -526,6 +527,22 @@ function PaymentStep({ total, rules, finance, setFinance, payments, setPayments,
 
 // ---------- Step 4: review ----------
 
+// Owner / Store Admin only (the server checks too): a bill with no GST split
+function NoGstSwitch({ withoutGst, setWithoutGst }) {
+  return (
+    <Card className="mb-4">
+      <CardBody>
+        <Switch
+          checked={withoutGst}
+          onCheckedChange={setWithoutGst}
+          label="Bill without GST"
+          description="No GST is charged or shown: the full amount is the sale value. It is saved in Invoices as a bill without GST and kept out of the GST summary."
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
 function Review({ preview, customer }) {
   if (!preview) return <Skeleton className="h-64 w-full" />;
   if (!preview.ok) {
@@ -539,16 +556,17 @@ function Review({ preview, customer }) {
     );
   }
   const inv = preview.invoice;
+  const noGst = inv.taxMode === "NONE";
   return (
     <Card>
-      <CardHeader title="Check and confirm" description={`${customer.name} · ${inv.interState ? "IGST (inter-state)" : "CGST + SGST"}`} />
+      <CardHeader title="Check and confirm" description={`${customer.name} · ${noGst ? "Without GST" : inv.interState ? "IGST (inter-state)" : "CGST + SGST"}`} />
       <CardBody className="flex flex-col gap-4">
         <table className="w-full text-sm">
           <thead className="text-xs text-fg-muted">
             <tr className="border-b border-line">
               <th className="py-2 text-left font-medium">Item</th>
-              <th className="py-2 text-right font-medium">Taxable</th>
-              <th className="py-2 text-right font-medium">GST</th>
+              {!noGst && <th className="py-2 text-right font-medium">Taxable</th>}
+              {!noGst && <th className="py-2 text-right font-medium">GST</th>}
               <th className="py-2 text-right font-medium">Amount</th>
             </tr>
           </thead>
@@ -559,17 +577,26 @@ function Review({ preview, customer }) {
                   <span className="block text-fg">{l.name}{l.qty > 1 ? ` × ${l.qty}` : ""}</span>
                   {l.imei && <span className="block text-xs text-fg-muted">IMEI {l.imei}</span>}
                 </td>
-                <td className="py-2 text-right">{inr(l.taxable)}</td>
-                <td className="py-2 text-right">{inr(l.cgst + l.sgst + l.igst)}</td>
+                {!noGst && <td className="py-2 text-right">{inr(l.taxable)}</td>}
+                {!noGst && <td className="py-2 text-right">{inr(l.cgst + l.sgst + l.igst)}</td>}
                 <td className="py-2 text-right font-medium">{inr(l.gross)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <dl className="grid grid-cols-2 gap-y-1.5 text-sm sm:ml-auto sm:w-80">
-          <dt className="text-fg-muted">Taxable value</dt>
-          <dd className="text-right tabular-nums">{inr(inv.taxable)}</dd>
-          {inv.igst > 0 ? (
+          {noGst ? (
+            <>
+              <dt className="text-fg-muted">GST</dt>
+              <dd className="text-right text-fg-muted">Not charged</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-fg-muted">Taxable value</dt>
+              <dd className="text-right tabular-nums">{inr(inv.taxable)}</dd>
+            </>
+          )}
+          {noGst ? null : inv.igst > 0 ? (
             <>
               <dt className="text-fg-muted">IGST</dt>
               <dd className="text-right tabular-nums">{inr(inv.igst)}</dd>
@@ -657,6 +684,7 @@ function Sale() {
   const [payments, setPayments] = useState([]);
   const [emi, setEmi] = useState({ tenureMonths: "", annualRatePct: "" });
   const [dueDate, setDueDate] = useState("");
+  const [withoutGst, setWithoutGst] = useState(false);
   const [preview, setPreview] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -682,8 +710,9 @@ function Sale() {
           : finance === "CREDIT"
             ? { type: "CREDIT", dueDate: dueDate || undefined }
             : { type: "NONE" },
+      ...(withoutGst && { withoutGst: true }),
     }),
-    [customer, lines, payments, finance, financed, emi, dueDate]
+    [customer, lines, payments, finance, financed, emi, dueDate, withoutGst]
   );
 
   // Any change after review is a different sale: a new idempotency key
@@ -734,6 +763,7 @@ function Sale() {
     setPayments([]);
     setEmi({ tenureMonths: "", annualRatePct: "" });
     setDueDate("");
+    setWithoutGst(false);
     setPreview(null);
     setResult(null);
     setSaveError(null);
@@ -778,6 +808,7 @@ function Sale() {
               setDueDate={setDueDate}
             />
           )}
+          {step === 4 && rules.data?.canDiscount && <NoGstSwitch withoutGst={withoutGst} setWithoutGst={setWithoutGst} />}
           {step === 4 && <Review preview={preview} customer={customer} />}
           {saveError && <ErrorList error={saveError} className="mt-4" />}
         </div>

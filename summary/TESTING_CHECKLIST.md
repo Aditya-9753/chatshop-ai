@@ -121,7 +121,7 @@ metadata: {
   ```json
   {
     "recipientId": "user_psid",
-    "text": "Hello from ChatShop AI!",
+    "text": "Hello from Converzi!",
     "type": "text"
   }
   ```

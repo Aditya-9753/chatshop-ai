@@ -82,7 +82,7 @@ const statusUpdate = (id, status, errors) => ({
 });
 
 before(async () => {
-  app = await startApp("chatshop-test-messaging");
+  app = await startApp("converzi-test-messaging");
   User = require("../src/models/User.model");
   Message = require("../src/models/Message.model");
   Conversation = require("../src/models/Conversation.model");

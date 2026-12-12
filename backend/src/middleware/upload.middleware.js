@@ -14,6 +14,8 @@ const storage = multer.diskStorage({
 
     if (req.baseUrl && req.baseUrl.includes("/products")) {
       uploadDir = "uploads/products/";
+    } else if (req.path && req.path.includes("/invoice-design")) {
+      uploadDir = "uploads/invoice-design/";
     } else if (req.baseUrl && req.baseUrl.includes("/messages")) {
       // For message attachments (images, audio, documents)
       if (file.mimetype.startsWith("audio/")) {
@@ -37,6 +39,10 @@ const storage = multer.diskStorage({
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+    if (req.path && req.path.includes("/invoice-design")) {
+      const extensions = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
+      return cb(null, `${file.fieldname}-${uniqueSuffix}${extensions[file.mimetype]}`);
+    }
     cb(
       null,
       file.fieldname + "-" + uniqueSuffix + path.extname(file.originalname),
@@ -46,6 +52,15 @@ const storage = multer.diskStorage({
 
 // File filter
 const fileFilter = (req, file, cb) => {
+  if (req.path && req.path.includes("/invoice-design")) {
+    if (["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Invoice images must be JPG, PNG or WebP"), false);
+    }
+    return;
+  }
+
   // For message routes, accept images, audio, video, and documents
   if (req.baseUrl && req.baseUrl.includes("/messages")) {
     const allowedMimeTypes = [
@@ -88,6 +103,12 @@ const upload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB max file size for messages (voice notes, images, etc.)
   },
+});
+
+upload.invoiceDesign = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 2 * 1024 * 1024 },
 });
 
 module.exports = upload;

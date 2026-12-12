@@ -10,7 +10,7 @@ const L = (rupees) => Math.round(rupees * 100);
 const key = () => crypto.randomUUID();
 
 before(async () => {
-  app = await startApp("chatshop_test_emi_credit");
+  app = await startApp("converzi_test_emi_credit");
   models = {
     Product: require("../src/models/Product.model"),
     User: require("../src/models/User.model"),

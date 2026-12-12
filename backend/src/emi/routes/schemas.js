@@ -47,6 +47,8 @@ const CheckoutIn = z.object({
     })
     .default({ type: "NONE" }),
   note: z.string().max(500).optional(),
+  // A bill without GST (no tax split out of the price)
+  withoutGst: z.boolean().optional(),
   // A sale made from an order taken in chat: the order keeps its channel,
   // delivery address and notes
   order: z
@@ -134,7 +136,11 @@ const TenantIn = z.object({
 });
 
 const RoleIn = z.object({ role: z.enum(["STORE_ADMIN", "CASHIER", "ACCOUNTANT", "AGENT", "CUSTOM"]), customRoleId: id.optional(), storeId: id.nullable().optional() });
-const CustomRoleIn = z.object({ name: z.string().trim().min(2, "Role ka naam likho").max(40), abilities: z.array(z.string()).min(1, "Kam se kam ek kaam chuno") });
+const CustomRoleIn = z.object({
+  name: z.string().trim().min(2, "Role ka naam likho").max(40),
+  abilities: z.array(z.string()).min(1, "Kam se kam ek kaam chuno"),
+  active: z.boolean().optional(),
+});
 const StaffIn = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().email("Email galat hai"),

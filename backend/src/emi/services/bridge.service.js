@@ -2,13 +2,13 @@ const Order = require("../../models/Order.model");
 const Customer = require("../../models/Customer.model");
 const User = require("../../models/User.model");
 
-// Ties a counter sale to the rest of ChatShop: every invoice gets a matching
+// Ties a counter sale to the rest of Converzi: every invoice gets a matching
 // order, so Orders, Dashboard, Analytics and the customer's totals include
 // store sales the same way as WhatsApp/Instagram orders.
 
 const toRupees = (paise) => Math.round(paise) / 100;
 
-// Invoice status -> ChatShop order status and payment status
+// Invoice status -> Converzi order status and payment status
 const ORDER_STATES = {
   PAID: ["delivered", "paid"],
   UNPAID: ["delivered", "pending"],
@@ -53,7 +53,7 @@ async function createOrderForInvoice(invoice, payments, session, chat) {
         })),
         subtotal: toRupees(invoice.taxable),
         tax: toRupees(invoice.cgst + invoice.sgst + invoice.igst),
-        taxType: invoice.interState ? "gst" : "cgst_sgst",
+        taxType: invoice.taxMode === "NONE" ? "none" : invoice.interState ? "gst" : "cgst_sgst",
         // One GST rate across the lines shows as that %; mixed rates show none
         taxRate: new Set(invoice.lines.map((l) => l.gstRatePct)).size === 1 ? invoice.lines[0].gstRatePct : undefined,
         discount: toRupees(invoice.discount),

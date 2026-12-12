@@ -1,0 +1,14 @@
+%% Collection: inventoryitems; model: InventoryItem. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Stock] --> API[API / ingress: EMI sales]
+  API --> S[Backend service: sales/stock services]
+  S --> C[MongoDB collection: inventoryitems]
+  Create[Create: Stock intake API] --> S
+  Read[Read: Stock list/detail] --> S
+  Update[Update: Mark sold and link invoice] --> S
+  Delete[Delete: No delete route verified] --> S
+  Refs[Relationship / embedded data: Store, Product, Invoice, addedBy User; tenantId injected] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

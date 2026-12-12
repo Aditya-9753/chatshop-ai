@@ -746,7 +746,7 @@ const seedData = async () => {
     console.log("   Plan: Starter (30 days)");
 
     console.log("\n5️⃣  Admin:");
-    console.log("   Email: admin@chatshopai.com");
+    console.log("   Email: admin@converzi.com");
     console.log("   Password: Admin@12345");
     console.log("   Role: Admin");
 

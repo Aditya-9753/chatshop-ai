@@ -29,7 +29,7 @@ function PaymentBadge({ status }) {
 // What the plan is doing right now, in one badge and one sentence
 function planState(sub) {
   if (!sub.plan || sub.status === "inactive") return { tone: "neutral", label: "No plan", line: "Choose a plan below to start." };
-  if (sub.status === "expired") return { tone: "danger", label: "Expired", line: `Ended on ${formatDate(sub.endDate)}. Your data is safe; renew to use ChatShop again.` };
+  if (sub.status === "expired") return { tone: "danger", label: "Expired", line: `Ended on ${formatDate(sub.endDate)}. Your data is safe; renew to use Converzi again.` };
   if (sub.status === "cancelled") return { tone: "danger", label: "Cancelled", line: `Ended on ${formatDate(sub.endDate)}. Choose a plan to come back.` };
   if (sub.inGrace) return { tone: "warning", label: "Renewal due", line: `Ended on ${formatDate(sub.endDate)}. Renew before ${formatDate(sub.graceEndsAt)} to keep access.` };
   if (sub.trial) return { tone: "accent", label: "Free trial", line: `Trial ends on ${formatDate(sub.endDate)} · ${plural(Math.max(0, sub.daysLeft), "day")} left` };
@@ -190,7 +190,7 @@ function PayDialog({ order, title, current, onClose, onDone }) {
             </Button>
           </>
         ) : (
-          <Button icon={CreditCard} loading={busy === "pay"} disabled={mode !== "RAZORPAY"} onClick={() => run("pay", () => payWithRazorpay(order, { title: "ChatShop AI", description: title }))}>
+          <Button icon={CreditCard} loading={busy === "pay"} disabled={mode !== "RAZORPAY"} onClick={() => run("pay", () => payWithRazorpay(order, { title: "Converzi", description: title }))}>
             Pay {inr(total)}
           </Button>
         )
@@ -329,7 +329,7 @@ function Invoices({ invoices, onPay, paying }) {
   ];
   return (
     <section id="plan-invoices">
-      <h2 className="text-base font-semibold text-fg">Invoices from ChatShop</h2>
+      <h2 className="text-base font-semibold text-fg">Invoices from Converzi</h2>
       <p className="mb-3 text-caption text-fg-muted">Tax invoices for your plan and any services, and credit notes for refunds. Print or save any of them as PDF.</p>
       <DataTable columns={columns} rows={invoices} pageSize={8} empty={{ icon: FileText, title: "No invoices yet", description: "Your first invoice appears here when you pay for a plan." }} />
     </section>
@@ -362,7 +362,7 @@ function PaymentHistory({ payments }) {
   );
 }
 
-// Settings → Billing: the shop's ChatShop plan, paying for it, its invoices
+// Settings → Billing: the shop's Converzi plan, paying for it, its invoices
 export default function PlanBilling() {
   const toast = useToast();
   const { supportEmail } = usePublicSettings();

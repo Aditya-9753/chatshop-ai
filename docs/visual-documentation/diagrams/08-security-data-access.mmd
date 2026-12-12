@@ -1,0 +1,19 @@
+flowchart TD
+  Req[Request] --> Common[Helmet / CORS / rate limiter]
+  Common --> Public{Public endpoint?}
+  Public -->|yes| Handler[Route handler]
+  Public -->|no| JWT[auth.middleware: verify bearer JWT]
+  JWT --> Valid{Valid, active, current token?}
+  Valid -->|no| Reject[401 response]
+  Valid -->|yes| Role{Admin or EMI role gate?}
+  Role -->|platform admin| AdminGate[admin middleware / adminLevel]
+  Role -->|EMI route| RBAC[EMI RBAC: role + tenant/store scope]
+  Role -->|shop route| Owner[authenticated user scope]
+  AdminGate --> Scope[controller/service applies owner or tenant filter]
+  RBAC --> Scope
+  Owner --> Scope
+  Scope --> Model[Mongoose model query]
+  Model --> DB[(MongoDB)]
+  DB --> Handler
+  Handler --> Out[Response]
+  note[Ref fields are not authorization. Scope is enforced by middleware and query filters in route/service code.]

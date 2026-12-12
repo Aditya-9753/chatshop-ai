@@ -14,7 +14,7 @@ const CHALLENGE_TTL = "5m";
  * a pending secret and QR code, enable() confirms it with a first code.
  */
 class TwoFactorService {
-  async start(userId, platformName = "ChatShop AI") {
+  async start(userId, platformName = "Converzi") {
     const user = await User.findById(userId);
     if (!user) throw new Error("User not found");
     if (user.twoFactor?.enabled) throw new Error("Two-factor login is already on");

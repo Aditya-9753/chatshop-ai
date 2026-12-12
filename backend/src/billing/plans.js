@@ -1,7 +1,7 @@
 const { Plan } = require("./models");
 const { BillingError } = require("./domain");
 
-// The plans ChatShop started with (rupee prices from the old price list)
+// The plans Converzi started with (rupee prices from the old price list)
 const DEFAULT_PLANS = [
   {
     code: "starter",

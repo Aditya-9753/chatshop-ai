@@ -19,7 +19,7 @@ const rawConfig = async (userId, key) =>
   (await mongoose.connection.db.collection("users").findOne({ _id: new mongoose.Types.ObjectId(userId) }))[key];
 
 before(async () => {
-  app = await startApp("chatshop-test-integrations");
+  app = await startApp("converzi-test-integrations");
   Object.assign(process.env, {
     META_APP_ID: "111",
     META_APP_SECRET: "test-app-secret",

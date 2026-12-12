@@ -798,7 +798,7 @@ Authorization: Bearer <token>
 
 - Documentation: README.md
 - Issues: GitHub Issues
-- Email: support@chatshopai.com
+- Email: support@converzi.com
 
 ---
 

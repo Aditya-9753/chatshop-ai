@@ -1,7 +1,7 @@
 import api from "./api.service";
 
 // WhatsApp AI Business Assistant (/api/business-assistant): the shop owner
-// links their own WhatsApp number and runs the shop by messaging ChatShop.
+// links their own WhatsApp number and runs the shop by messaging Converzi.
 // Separate from the customer inbox and Settings → Integrations.
 const businessAssistantService = {
   status: () => api.get("/business-assistant"),

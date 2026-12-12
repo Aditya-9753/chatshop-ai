@@ -365,7 +365,7 @@ EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_USER=your-email@gmail.com
 EMAIL_PASSWORD=your-app-password
-EMAIL_FROM=noreply@chatshopai.com
+EMAIL_FROM=noreply@converzi.com
 
 # Razorpay
 RAZORPAY_KEY_ID=rzp_test_xxxxx

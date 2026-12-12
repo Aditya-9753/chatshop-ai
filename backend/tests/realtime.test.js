@@ -19,7 +19,7 @@ const connectAs = (token) =>
   });
 
 before(async () => {
-  app = await startApp("chatshop-test-realtime");
+  app = await startApp("converzi-test-realtime");
   realtime = require("../src/realtime/socket");
   const User = require("../src/models/User.model");
 

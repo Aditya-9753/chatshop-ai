@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph app[Application runtime]
+    API[Express API process]
+    WORKER[Node worker process]
+    SVC[Services and Mongoose models]
+    QUEUE[BullMQ workers / scheduled jobs]
+  end
+  FE[React SPA] -->|HTTPS /api| API
+  API --> SVC
+  WORKER --> QUEUE
+  QUEUE --> SVC
+  SVC -->|MONGODB_URI / Mongoose| M[(MongoDB whatsapp-automation)]
+  QUEUE <--> R[(Redis 7 / BullMQ)]
+  API -->|Socket.IO events| FE
+  SVC -->|GridFS bucket| GF[(whatsappInvoicePdfs.files + chunks)]
+  SVC -->|uploads / Cloudinary integration| FS[(Local uploads or Cloudinary)]
+  EXT[Meta: WhatsApp / Instagram / Facebook] <-->|webhooks and outbound API| API
+  PAY[Razorpay] <-->|checkout / signed webhooks| API
+  legend[Solid arrows show checked-in runtime paths. MongoDB is external to docker-compose. Queue activation depends on environment flags.]

@@ -3,7 +3,7 @@ const { tenantScope } = require("../plugins/tenantScope");
 
 const { ObjectId, Mixed } = mongoose.Schema.Types;
 
-// A tenant is one ChatShop shop: its _id is the shop owner's user id, so the
+// A tenant is one Converzi shop: its _id is the shop owner's user id, so the
 // EMI module hangs off the same account as the inbox, orders and catalog.
 const tenantSchema = new mongoose.Schema(
   {
@@ -66,6 +66,7 @@ const customRoleSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     abilities: [{ type: String }],
+    active: { type: Boolean, default: true },
     createdBy: { type: ObjectId, ref: "User" },
   },
   { timestamps: true }

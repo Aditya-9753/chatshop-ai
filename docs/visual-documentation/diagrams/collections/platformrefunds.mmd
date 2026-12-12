@@ -1,0 +1,14 @@
+%% Collection: platformrefunds; model: PlatformRefund. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Admin Billing Payments] --> API[API / ingress: platform billing]
+  API --> S[Backend service: payments service]
+  S --> C[MongoDB collection: platformrefunds]
+  Create[Create: Refund service / admin refund endpoint] --> S
+  Read[Read: Admin refund history] --> S
+  Update[Update: Refund status processing] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: paymentId -> PlatformPayment; invoiceId, creditNoteId -> PlatformInvoice; merchant/requestedBy -> User] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

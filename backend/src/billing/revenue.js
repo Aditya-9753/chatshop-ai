@@ -6,7 +6,7 @@ const subscriptions = require("./subscriptions");
 const { BillingError, DAY_MS, istDate, istDayStart, monthlyValue } = require("./domain");
 
 // Every figure here comes from platform invoices, payments and refunds only:
-// a shop's own sales to its customers are never ChatShop revenue.
+// a shop's own sales to its customers are never Converzi revenue.
 // Dates are India calendar days (Asia/Kolkata).
 
 const TIMEZONE = "Asia/Kolkata";
@@ -289,7 +289,7 @@ async function exportCsv(kind, query = {}) {
   } else {
     throw new BillingError(400, "Export 'invoices' or 'payments'");
   }
-  const meta = [`# ChatShop AI platform ${kind}`, `# Generated ${new Date().toISOString()}`, `# Filters: from ${r.from} to ${r.to} (${TIMEZONE})`];
+  const meta = [`# Converzi platform ${kind}`, `# Generated ${new Date().toISOString()}`, `# Filters: from ${r.from} to ${r.to} (${TIMEZONE})`];
   return [...meta, header.map(csvCell).join(","), ...rows.map((row) => row.map(csvCell).join(","))].join("\n");
 }
 

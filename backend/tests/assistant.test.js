@@ -1,4 +1,4 @@
-// ChatShop AI website assistant: built-in answers and the AI path
+// Converzi website assistant: built-in answers and the AI path
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
@@ -31,7 +31,7 @@ const say = (...turns) => {
 before(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.ANTHROPIC_AUTH_TOKEN;
-  app = await startApp("chatshop-test-assistant");
+  app = await startApp("converzi-test-assistant");
   // The app loads backend/.env: never call a real AI from tests
   delete process.env.GEMINI_API_KEY;
   delete process.env.ANTHROPIC_API_KEY;
@@ -54,14 +54,14 @@ test("picks up a name in Hinglish, English and Hindi, and leaves ordinary words 
 test("answers in the visitor's language and remembers the name", () => {
   const hi = say("mera naam Aditya hai");
   assert.match(hi, /Namaste Aditya ji/);
-  assert.match(hi, /ChatShop AI/);
-  assert.match(say("Hi, I am Rahul"), /^Hi Rahul! .*I'm ChatShop AI/);
+  assert.match(hi, /Converzi/);
+  assert.match(say("Hi, I am Rahul"), /^Hi Rahul! .*I'm Converzi/);
   assert.match(say("mera naam Aditya hai", "thank you"), /You're welcome, Aditya/);
   assert.match(say("mera naam Aditya hai", "shukriya"), /swagat hai Aditya ji/);
 });
 
 test("explains the product, what it does, plans and the trial", () => {
-  assert.match(say("ChatShop kya hai?"), /ek hi inbox/);
+  assert.match(say("Converzi kya hai?"), /ek hi inbox/);
   const features = say("esko use krke kya kya kr sakta hu");
   assert.match(features, /GST invoice/);
   assert.match(features, /udhaar/);
@@ -105,14 +105,14 @@ test("route: with an API key Claude answers; a refusal or an API failure falls b
           sent = params;
           if (mode === "error") throw new Error("network down");
           if (mode === "refusal") return { stop_reason: "refusal", content: [] };
-          return { stop_reason: "end_turn", content: [{ type: "text", text: "Namaste Aditya ji! Main ChatShop AI hoon." }] };
+          return { stop_reason: "end_turn", content: [{ type: "text", text: "Namaste Aditya ji! Main Converzi hoon." }] };
         },
       },
     },
   });
   try {
     const history = [
-      { role: "assistant", content: "Namaste! Main ChatShop AI hoon." }, // the widget's greeting is dropped: chats start with the visitor
+      { role: "assistant", content: "Namaste! Main Converzi hoon." }, // the widget's greeting is dropped: chats start with the visitor
       { role: "user", content: "mera naam Aditya hai" },
     ];
     const ok = await request(app).post("/api/assistant/chat").send({ messages: history.slice(1) });
@@ -121,7 +121,7 @@ test("route: with an API key Claude answers; a refusal or an API failure falls b
     assert.equal(sent.model, "claude-opus-5-5");
     assert.equal(sent.output_config.effort, "low");
     assert.equal(sent.fallbacks, "default");
-    assert.match(sent.system, /ChatShop AI/);
+    assert.match(sent.system, /Converzi/);
     assert.match(sent.system, /Business: ₹1,249 per month/); // live plan prices
     assert.equal(sent.messages[0].role, "user");
 
@@ -129,7 +129,7 @@ test("route: with an API key Claude answers; a refusal or an API failure falls b
     const refused = await request(app).post("/api/assistant/chat").send({ messages: [{ role: "user", content: "price kitna hai" }] });
     assert.equal(refused.body.data.source, "rules");
     mode = "error";
-    const failed = await request(app).post("/api/assistant/chat").send({ messages: [{ role: "user", content: "ChatShop kya hai?" }] });
+    const failed = await request(app).post("/api/assistant/chat").send({ messages: [{ role: "user", content: "Converzi kya hai?" }] });
     assert.equal(failed.status, 200);
     assert.equal(failed.body.data.source, "rules");
     assert.ok(Anthropic); // typed errors are checked with the real SDK classes
@@ -152,7 +152,7 @@ test("route: Gemini answers when chosen; a busy model passes to the next, total 
         calls.push(params);
         if (mode === "down" || params.model === "busy-model") throw Object.assign(new Error("high demand"), { status: 503 });
         if (mode === "blocked") return { text: "", candidates: [{ finishReason: "SAFETY" }] };
-        return { text: "Namaste Aditya ji! Main ChatShop AI hoon.", candidates: [{ finishReason: "STOP" }] };
+        return { text: "Namaste Aditya ji! Main Converzi hoon.", candidates: [{ finishReason: "STOP" }] };
       },
     },
   });
@@ -166,7 +166,7 @@ test("route: Gemini answers when chosen; a busy model passes to the next, total 
     assert.deepEqual(calls.map((c) => c.model), ["busy-model", "good-model"]);
     const last = calls[1];
     assert.deepEqual(last.contents.map((c) => c.role), ["user", "model", "user"]);
-    assert.match(last.config.systemInstruction, /ChatShop AI/);
+    assert.match(last.config.systemInstruction, /Converzi/);
 
     mode = "blocked";
     assert.equal((await request(app).post("/api/assistant/chat").send({ messages: [{ role: "user", content: "price kitna hai" }] })).body.data.source, "rules");
@@ -179,6 +179,67 @@ test("route: Gemini answers when chosen; a busy model passes to the next, total 
     delete process.env.ASSISTANT_PROVIDER;
     delete process.env.GEMINI_MODEL;
     assistant._setGemini(null);
+  }
+});
+
+test("multiple questions run independently in parallel and retain per-question outcomes", async () => {
+  process.env.ANTHROPIC_API_KEY = "test-key";
+  process.env.ASSISTANT_PROVIDER = "claude";
+  let active = 0;
+  let peak = 0;
+  const questions = [];
+  assistant._setClient({
+    beta: {
+      messages: {
+        create: async ({ messages }) => {
+          active += 1;
+          peak = Math.max(peak, active);
+          const question = messages[messages.length - 1].content;
+          questions.push(question);
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          active -= 1;
+          return {
+            stop_reason: "end_turn",
+            model: "test-model",
+            content: [{ type: "text", text: `Answer: ${question}` }],
+          };
+        },
+      },
+    },
+  });
+  try {
+    const result = await assistant.chat(
+      [{ role: "user", content: "Converzi kya hai? price kitna hai?" }],
+      { track: false },
+    );
+    assert.equal(questions.length, 2);
+    assert.equal(peak, 2);
+    assert.match(result.reply, /^1\. Answer: Converzi kya hai\n2\. Answer: price kitna hai$/);
+    assert.deepEqual(result.taskResults.map(({ status, source }) => ({ status, source })), [
+      { status: "completed", source: "ai" },
+      { status: "completed", source: "ai" },
+    ]);
+    assert.ok(result.modelMs >= 20);
+
+    process.env.ASSISTANT_AI = "off";
+    const stream = await request(app)
+      .post("/api/assistant/chat/stream")
+      .send({ messages: [{ role: "user", content: "Converzi kya hai? price kitna hai?" }] });
+    delete process.env.ASSISTANT_AI;
+    assert.equal(stream.status, 200);
+    assert.match(stream.text, /event: plan\.created/);
+    assert.equal((stream.text.match(/event: answer\.question\.completed/g) || []).length, 2);
+    const requestId = JSON.parse(stream.text.match(/event: request\.accepted\ndata: (.+)/)[1]).requestId;
+    const status = await request(app).get(`/api/assistant/requests/${requestId}`);
+    assert.deepEqual(status.body.data.taskResults.map(({ status: taskStatus }) => taskStatus), [
+      "completed",
+      "completed",
+    ]);
+  } finally {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.ASSISTANT_PROVIDER;
+    delete process.env.ASSISTANT_AI;
+    assistant._setClient(null);
   }
 });
 
@@ -202,6 +263,7 @@ test("Super Admin status: which AI, keys, counts, last error; test chat isn't co
   const s = res.body.data;
   assert.equal(s.active, null); // no key in tests
   assert.deepEqual(s.keys, { claude: false, gemini: false });
+  assert.equal(s.productEmbeddingQueue.enabled, false);
   assert.equal(s.series.length, 14);
   // Earlier tests in this file: AI answers, built-in answers, failures and a declined reply
   assert.ok(s.today.total >= 8, `today ${JSON.stringify(s.today)}`);

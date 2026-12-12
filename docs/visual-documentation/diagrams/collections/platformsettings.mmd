@@ -1,0 +1,14 @@
+%% Collection: platformsettings; model: PlatformSettings. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Settings, public landing] --> API[API / ingress: admin tools, billing settings]
+  API --> S[Backend service: admin tools and billing settings service]
+  S --> C[MongoDB collection: platformsettings]
+  Create[Create: Admin settings routes] --> S
+  Read[Read: GET /api/settings/public; admin settings reads] --> S
+  Update[Update: PUT admin settings routes] --> S
+  Delete[Delete: UNKNOWN] --> S
+  Refs[Relationship / embedded data: Singleton/settings payload; embedded setting data] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

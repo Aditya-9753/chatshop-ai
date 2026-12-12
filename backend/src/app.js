@@ -19,7 +19,7 @@ if (process.env.TRUST_PROXY) {
 
 // Database Connection
 const connectDB = require("./db/connection");
-connectDB();
+const databaseReady = connectDB();
 
 // Middleware
 app.use(
@@ -47,6 +47,9 @@ if (process.env.NODE_ENV !== "test") app.use(morgan("dev")); // Logging
 // Serve static files (uploaded images)
 app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 
+// System Guardian module
+const guardian = require("./modules/systemGuardian");
+
 // Rate Limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -56,10 +59,13 @@ const limiter = rateLimit({
 });
 app.use("/api/", limiter);
 
+// System Guardian – request tracking (UUID + timing, before routes)
+app.use(guardian.monitoringMiddleware);
+
 // Routes
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/users", require("./routes/user.routes"));
-// ChatShop's own plans, invoices and payments (platform billing)
+// Converzi's own plans, invoices and payments (platform billing)
 const billing = require("./billing/routes");
 app.use("/api/subscriptions", billing.merchant);
 app.use("/api/webhooks", billing.webhooks);
@@ -82,18 +88,21 @@ app.use("/api/emi", require("./emi/routes"));
 app.use("/api/integrations", require("./integrations/routes"));
 
 // WhatsApp AI Business Assistant: shop owners run their shop by messaging
-// ChatShop's own WhatsApp number (separate from the customer inbox)
+// Converzi's own WhatsApp number (separate from the customer inbox)
 const businessAssistant = require("./businessAssistant/routes");
 app.use("/api/assistant-whatsapp", businessAssistant.webhook);
 app.use("/api/business-assistant", businessAssistant.api);
 
-// ChatShop AI help chat on the website
+// Converzi help chat on the website
 const assistantRoutes = require("./assistant/routes");
 app.use("/api/assistant", assistantRoutes.router);
 app.use("/api/admin/assistant", assistantRoutes.admin);
 
 // Platform name and support contact, shown on public pages
 app.get("/api/settings/public", require("./controllers/adminTools.controller").publicSettings);
+
+// System Guardian – Super Admin only incident / health / recovery API
+app.use("/api/admin/guardian", guardian.router);
 
 // Health Check
 app.get("/", (req, res) => {
@@ -104,14 +113,8 @@ app.get("/", (req, res) => {
   });
 });
 
-// Error Handler
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || "Internal Server Error",
-  });
-});
+// Error Handler (System Guardian – replaces generic handler, creates incidents for 5xx)
+app.use(guardian.guardianErrorHandler);
 
 // 404 Handler
 app.use((req, res) => {
@@ -120,5 +123,17 @@ app.use((req, res) => {
     message: "Route not found",
   });
 });
+
+app.locals.databaseReady = databaseReady;
+
+if (process.env.NODE_ENV !== "test" && process.env.RUN_BACKGROUND_WORKERS !== "false") {
+  databaseReady.then(async () => {
+    if (process.env.PRODUCT_VECTOR_SEARCH_ENABLED === "true") {
+      await require("./services/productEmbeddingQueue.service").start();
+    }
+  }).catch((error) => {
+    console.error("Background worker startup failed:", error.message);
+  });
+}
 
 module.exports = app;

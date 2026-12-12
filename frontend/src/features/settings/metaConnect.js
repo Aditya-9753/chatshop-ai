@@ -13,7 +13,7 @@
 
 const SDK_URL = "https://connect.facebook.net/en_US/sdk.js";
 const META_ORIGINS = ["https://www.facebook.com", "https://web.facebook.com"];
-export const CALLBACK_MESSAGE = "chatshop:meta-oauth";
+export const CALLBACK_MESSAGE = "converzi:meta-oauth";
 
 let sdkPromise = null;
 
@@ -126,7 +126,7 @@ export async function runWhatsAppSignup({ appId, graphVersion, whatsappConfigId,
   });
 }
 
-export const CALLBACK_CHANNEL = "chatshop-meta-oauth";
+export const CALLBACK_CHANNEL = "converzi-meta-oauth";
 
 /**
  * Open Meta's login dialog for Facebook or Instagram in a popup and wait for
@@ -146,7 +146,7 @@ export function runOAuthPopup(url) {
   const height = 720;
   const left = window.screenX + Math.max(0, (window.outerWidth - width) / 2);
   const top = window.screenY + Math.max(0, (window.outerHeight - height) / 2);
-  const popup = window.open(url, "chatshop-meta-login", `width=${width},height=${height},left=${left},top=${top}`);
+  const popup = window.open(url, "converzi-meta-login", `width=${width},height=${height},left=${left},top=${top}`);
 
   if (!popup) {
     window.location.assign(url);

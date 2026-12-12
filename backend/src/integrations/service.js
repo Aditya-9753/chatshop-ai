@@ -115,7 +115,7 @@ async function status(userId) {
 async function assertNotTaken(userId, field, value, label) {
   const other = await User.findOne({ _id: { $ne: userId }, [field]: value, [field.replace(/\.\w+$/, ".isConnected")]: true }).select("_id");
   if (other) {
-    throw new IntegrationError("ALREADY_CONNECTED_ELSEWHERE", `This ${label} is already connected to another ChatShop account. Disconnect it there first.`, 409);
+    throw new IntegrationError("ALREADY_CONNECTED_ELSEWHERE", `This ${label} is already connected to another Converzi account. Disconnect it there first.`, 409);
   }
 }
 
@@ -214,7 +214,7 @@ async function handleCallback(platform, query) {
     const granted = await graph.grantedPermissions(userToken);
     const missing = REQUIRED_PAGE_PERMISSIONS.filter((p) => !granted.includes(p));
     if (missing.length) {
-      throw new IntegrationError("MISSING_PERMISSIONS", `ChatShop needs these permissions to manage Messenger: ${missing.join(", ")}. Connect again and allow them.`);
+      throw new IntegrationError("MISSING_PERMISSIONS", `Converzi needs these permissions to manage Messenger: ${missing.join(", ")}. Connect again and allow them.`);
     }
     // Keep the user token for a few minutes while the shop picks a Page
     const user = await User.findById(userId);

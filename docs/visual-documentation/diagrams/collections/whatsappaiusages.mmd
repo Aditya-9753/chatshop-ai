@@ -1,0 +1,14 @@
+%% Collection: whatsappaiusages; model: WhatsAppAIUsage. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Messages assistant path] --> API[API / ingress: WhatsApp AI]
+  API --> S[Backend service: WhatsApp AI service]
+  S --> C[MongoDB collection: whatsappaiusages]
+  Create[Create: Quota upsert on WhatsApp AI request] --> S
+  Read[Read: Quota lookup by user and window] --> S
+  Update[Update: Atomic count increment] --> S
+  Delete[Delete: TTL expiry, no API delete] --> S
+  Refs[Relationship / embedded data: User ref; unique userId + windowStart] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

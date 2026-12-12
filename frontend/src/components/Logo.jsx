@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { cn } from "./ui/cn";
 
-// ChatShop mark: a chat bubble holding a shopping bag
+// Converzi mark: a chat bubble holding a shopping bag
 export function LogoMark({ className }) {
   return (
     <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg", className)}>
@@ -17,9 +17,9 @@ export function LogoMark({ className }) {
 
 export default function Logo({ to = "/", className, compact }) {
   return (
-    <Link to={to} className={cn("inline-flex items-center gap-2 rounded-md", className)} aria-label="ChatShop AI home">
+    <Link to={to} className={cn("inline-flex items-center gap-2 rounded-md", className)} aria-label="Converzi home">
       <LogoMark />
-      {!compact && <span className="text-[15px] font-semibold tracking-tight text-fg">ChatShop AI</span>}
+      {!compact && <span className="text-[15px] font-semibold tracking-tight text-fg">Converzi</span>}
     </Link>
   );
 }

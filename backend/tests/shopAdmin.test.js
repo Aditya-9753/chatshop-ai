@@ -28,7 +28,7 @@ async function shopWithData(name) {
 }
 
 before(async () => {
-  app = await startApp("chatshop-test-shop-admin");
+  app = await startApp("converzi-test-shop-admin");
   models = {
     User: require("../src/models/User.model"),
     Customer: require("../src/models/Customer.model"),
@@ -83,7 +83,7 @@ test("the shop's Admin sees only their shop, whatever they ask for", async () =>
   const dash = (await admin.get("/api/admin/dashboard")).body.data;
   assert.equal(dash.users.total, 1);
   assert.equal(dash.entities.orders, 1);
-  assert.equal(dash.revenue.total, null); // ChatShop's own revenue isn't theirs to see
+  assert.equal(dash.revenue.total, null); // Converzi's own revenue isn't theirs to see
   const activity = (await admin.get("/api/admin/activity?days=30")).body.data;
   assert.equal(activity.series.reduce((s, d) => s + d.orders, 0), 1);
   assert.ok(activity.topShops.every((s) => s.email === cement.user.email));

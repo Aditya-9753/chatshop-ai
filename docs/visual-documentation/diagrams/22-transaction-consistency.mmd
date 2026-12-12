@@ -1,0 +1,19 @@
+flowchart TD
+  Sale[EMI sale / payment request] --> Validate[Schema validation + tenant/store RBAC]
+  Validate --> Txn[withTxn helper checks replica-set support]
+  Txn -->|replica set / mongos| Start[Start MongoDB session transaction]
+  Txn -->|standalone local MongoDB| Fallback[Run callback without transaction; partial writes are possible]
+  Start --> Seq[Increment tenant Counter in session]
+  Seq --> Writes[Write Invoice / Payment / EmiContract / Installments]
+  Writes --> Ledger[Insert JournalEntry rows in same session]
+  Ledger --> Commit[Commit transaction]
+  Commit --> Response[Return successful result]
+  Fallback --> Writes2[Perform module writes without all-or-nothing rollback]
+  Writes2 --> Response
+  Start -->|transient failure| Retry[Driver transaction retry where applicable]
+  Retry --> Writes
+  Start -->|permanent failure| Abort[Abort; return mapped error]
+  Abort --> Guardian[Request error middleware for unhandled 5xx]
+  Consistency[Other controls: unique invoice / receipt / idempotency keys; insert-only journal and reversal corrections; tenantScope requires tenantId for scoped reads]:::note
+  Consistency -.-> Writes
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

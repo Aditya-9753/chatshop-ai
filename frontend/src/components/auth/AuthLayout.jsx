@@ -26,7 +26,7 @@ export default function AuthLayout({ title, description, children, footer }) {
           </div>
         </main>
 
-        <p className="text-center text-xs text-fg-muted">© {new Date().getFullYear()} ChatShop AI</p>
+        <p className="text-center text-xs text-fg-muted">© {new Date().getFullYear()} Converzi</p>
       </div>
 
       <aside className="hidden lg:order-first lg:flex flex-col justify-center gap-10 border-r border-line bg-surface-2/60 px-12 xl:px-20">

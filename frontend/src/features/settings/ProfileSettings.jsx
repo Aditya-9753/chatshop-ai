@@ -1,15 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BadgeCheck, Camera } from "lucide-react";
 import api from "../../services/api.service";
+import authService from "../../services/auth.service";
 import { API_ENDPOINTS, assetUrl } from "../../config/api.config";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Input, Select, Skeleton, Textarea } from "../../components/ui";
 import { formatCurrency, formatNumber } from "../../utils/format";
 
-const BUSINESS_TYPES = ["", "Fashion & apparel", "Electronics", "Beauty & personal care", "Food & grocery", "Home & living", "Services", "Other"].map(
-  (value) => ({ value, label: value || "Choose a type…" })
-);
+const DEFAULT_BUSINESS = {
+  businessName: "",
+  businessType: "",
+  website: "",
+  address: "",
+  gstNumber: "",
+  businessEmail: "",
+  businessPhone: "",
+  description: "",
+};
+
+const normalizeBusiness = (value = {}) => ({ ...DEFAULT_BUSINESS, ...value });
 
 function SaveRow({ saving, dirty }) {
   return (
@@ -27,17 +37,22 @@ export default function ProfileSettings({ profile, onProfileChange }) {
   const fileRef = useRef(null);
 
   const [me, setMe] = useState({ name: "", email: "", phone: "" });
+  const [otp, setOtp] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [emailSendCount, setEmailSendCount] = useState(Number(profile.emailVerificationSendCount || 0));
   const [photo, setPhoto] = useState(null);
-  const [business, setBusiness] = useState({ businessName: "", businessType: "", website: "", address: "", gstNumber: "", businessEmail: "", businessPhone: "", description: "" });
+  const [business, setBusiness] = useState(() => normalizeBusiness());
   const [saving, setSaving] = useState(null);
 
   useEffect(() => {
     setMe({ name: profile.name || "", email: profile.email || "", phone: profile.phone || "" });
-    setBusiness({ ...{ businessName: "", businessType: "", website: "", address: "", gstNumber: "", businessEmail: "", businessPhone: "", description: "" }, ...profile.businessInfo });
+    setEmailSendCount(Number(profile.emailVerificationSendCount || 0));
+    setBusiness(normalizeBusiness(profile.businessInfo));
   }, [profile]);
 
   const meDirty = photo || me.name !== profile.name || me.email !== profile.email || me.phone !== (profile.phone || "");
-  const businessDirty = Object.entries(business).some(([k, v]) => (profile.businessInfo?.[k] || "") !== (v || ""));
+  const businessDirty = JSON.stringify(normalizeBusiness(business)) !== JSON.stringify(normalizeBusiness(profile.businessInfo));
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -48,9 +63,20 @@ export default function ProfileSettings({ profile, onProfileChange }) {
       if (photo) data.append("profilePhoto", photo.file);
       const response = await api.put(API_ENDPOINTS.USER.UPDATE_PROFILE, data);
       onProfileChange(response.data);
-      updateUser({ name: response.data.name, email: response.data.email, phone: response.data.phone, profilePhoto: response.data.profilePhoto });
+      updateUser({
+        name: response.data.name,
+        email: response.data.email,
+        phone: response.data.phone,
+        profilePhoto: response.data.profilePhoto,
+        isVerified: response.data.isVerified,
+        phoneVerified: response.data.phoneVerified,
+      });
       setPhoto(null);
-      toast.success("Profile saved");
+      if (response.data.verification?.email?.sent === false || response.data.verification?.phone?.sent === false || response.data.verification?.phone?.setupRequired) {
+        toast.error("Profile saved, but a verification message could not be delivered. Check the email/SMS setup and try again.");
+      } else {
+        toast.success("Profile saved");
+      }
     } catch (err) {
       toast.error(err.message || "Couldn't save your profile");
     } finally {
@@ -83,6 +109,66 @@ export default function ProfileSettings({ profile, onProfileChange }) {
 
   const setMeField = (field) => (e) => setMe({ ...me, [field]: e.target.value });
   const setBizField = (field) => (e) => setBusiness({ ...business, [field]: e.target.value });
+  const resendEmail = async () => {
+    setVerificationBusy(true);
+    try {
+      const response = await authService.resendEmailVerification();
+      const recipient = response.data?.recipient || profile.email;
+      toast.success(`Verification email sent to ${recipient}`);
+      if (typeof response.data?.sendCount === "number") {
+        setEmailSendCount(response.data.sendCount);
+      } else {
+        setEmailSendCount((count) => count + 1);
+      }
+    } catch (err) {
+      toast.error(err.message || "Couldn't send a verification email");
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
+
+  const verifyEmailCode = async () => {
+    setVerificationBusy(true);
+    try {
+      await authService.verifyEmailCode(profile.email, emailCode);
+      onProfileChange({ ...profile, isVerified: true });
+      updateUser({ isVerified: true });
+      setEmailCode("");
+      toast.success("Email verified successfully");
+    } catch (err) {
+      toast.error(err.message || "Couldn't verify this email code");
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
+
+  const sendPhoneOtp = async () => {
+    setVerificationBusy(true);
+    try {
+      await authService.sendPhoneVerification();
+      setOtp("");
+      toast.success("Verification code sent to your mobile.");
+    } catch (err) {
+      toast.error(err.message || "Couldn't send a verification code");
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
+
+  const verifyPhone = async () => {
+    setVerificationBusy(true);
+    try {
+      await authService.verifyPhone(otp);
+      onProfileChange({ ...profile, phoneVerified: true });
+      updateUser({ phoneVerified: true });
+      setOtp("");
+      toast.success("Mobile number verified");
+    } catch (err) {
+      toast.error(err.message || "Couldn't verify this mobile number");
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,13 +191,68 @@ export default function ProfileSettings({ profile, onProfileChange }) {
             <Input label="Phone" type="tel" value={me.phone} onChange={setMeField("phone")} autoComplete="tel" />
           </div>
           <Input label="Email" type="email" value={me.email} onChange={setMeField("email")} autoComplete="email" hint="Used to log in and for password resets." />
-          {profile.isVerified ? (
-            <Badge tone="success" className="self-start">
-              <BadgeCheck className="h-3.5 w-3.5" /> Email verified
-            </Badge>
-          ) : (
-            <Badge tone="warning" className="self-start">Email not verified</Badge>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {profile.isVerified ? (
+              <Badge tone="success"><BadgeCheck className="h-3.5 w-3.5" /> Email Verified</Badge>
+            ) : (
+              <>
+                <Badge tone="warning">Email not verified</Badge>
+                {emailSendCount < 2 ? (
+                  <Button type="button" size="sm" variant="secondary" loading={verificationBusy} onClick={resendEmail}>
+                    Resend verification email
+                  </Button>
+                ) : (
+                  <Badge tone="danger">Verification email limit reached</Badge>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
+                  <Input
+                    label="6-digit email code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={emailCode}
+                    onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="max-w-48"
+                  />
+                  <Button type="button" size="sm" disabled={emailCode.length !== 6} loading={verificationBusy} onClick={verifyEmailCode}>
+                    Verify email code
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="flex flex-col gap-3 rounded-lg border border-line p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-fg">Mobile verification</p>
+                <p className="text-xs text-fg-muted">A code is valid for 5 minutes and has up to 5 attempts.</p>
+              </div>
+              {profile.phoneVerified ? (
+                <Badge tone="success"><BadgeCheck className="h-3.5 w-3.5" /> Mobile Verified</Badge>
+              ) : (
+                <Badge tone="warning">Mobile not verified</Badge>
+              )}
+            </div>
+            {!profile.phoneVerified && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Input
+                  label="6-digit code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="max-w-48"
+                />
+                <Button type="button" size="sm" variant="secondary" loading={verificationBusy} onClick={sendPhoneOtp}>
+                  Send code
+                </Button>
+                <Button type="button" size="sm" disabled={otp.length !== 6} loading={verificationBusy} onClick={verifyPhone}>
+                  Verify mobile
+                </Button>
+              </div>
+            )}
+          </div>
         </CardBody>
         <SaveRow saving={saving === "me"} dirty={meDirty} />
       </Card>
@@ -121,7 +262,7 @@ export default function ProfileSettings({ profile, onProfileChange }) {
         <CardBody className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Business name" value={business.businessName} onChange={setBizField("businessName")} autoComplete="organization" />
-            <Select label="Business type" value={business.businessType || ""} onChange={setBizField("businessType")} options={BUSINESS_TYPES} />
+            <Input label="Shop / business type" value={business.businessType} onChange={setBizField("businessType")} placeholder="e.g. pharmacy, hardware, salon" />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Website" type="url" value={business.website} onChange={setBizField("website")} placeholder="https://" />

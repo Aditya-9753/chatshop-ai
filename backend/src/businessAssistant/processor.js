@@ -86,7 +86,15 @@ function receive(body) {
 
 // ---------- one message ----------
 
-async function reply(ctx, to, { text, buttons, attachments = [] }) {
+// WhatsApp formatting: *bold*, not markdown's **bold** or # headings
+const whatsappFormat = (text) =>
+  String(text || "")
+    .replace(/\*\*(.+?)\*\*/g, "*$1*")
+    .replace(/^#{1,6}\s+/gm, "")
+    .trim();
+
+async function reply(ctx, to, { text: raw, buttons, attachments = [] }) {
+  const text = whatsappFormat(raw);
   if (buttons?.length) await whatsapp.sendButtons(to, text, buttons);
   else if (text) await whatsapp.sendText(to, text);
   for (const file of attachments) await whatsapp.sendDocument(to, file.buffer, file.fileName, file.caption);
@@ -114,7 +122,7 @@ async function handle(message) {
     // Not proof of anything: just tell the person how to link, once a day
     if (shouldAnswerUnknown(from)) {
       await whatsapp
-        .sendText(from, "Namaste! Ye number abhi kisi ChatShop account se linked nahi hai. ChatShop dashboard → Inbox → WhatsApp Assistant mein apna number link kijiye.")
+        .sendText(from, "Namaste! Ye number abhi kisi Converzi account se linked nahi hai. Converzi dashboard → Inbox → WhatsApp Assistant mein apna number link kijiye.")
         .catch(() => {});
     }
     return;
@@ -164,7 +172,7 @@ async function handle(message) {
   try {
     if (!user || user.role === "admin") throw Object.assign(new Error("Account not found."), { userFacing: "Ye account ab available nahi hai." });
     if (user.subscription?.status !== "active") {
-      await reply(ctx, from, { text: "Aapka ChatShop plan active nahi hai, isliye WhatsApp Assistant ruka hua hai. Dashboard → Settings → Plan & billing se plan renew kijiye." });
+      await reply(ctx, from, { text: "Aapka Converzi plan active nahi hai, isliye WhatsApp Assistant ruka hua hai. Dashboard → Settings → Plan & billing se plan renew kijiye." });
       return finish({ processingStatus: "done", intent: "plan_inactive" });
     }
     if (overLimit(String(connection._id))) {
@@ -207,6 +215,20 @@ async function handle(message) {
     if (decision) {
       const outcome = await actions.decide(ctx, decision);
       await reply(ctx, from, { text: outcome.message, attachments: outcome.attachment ? [outcome.attachment] : [] });
+      // A multi-step request (customer → bill) carries on by itself
+      if (outcome.ranNow) {
+        try {
+          const lastAsk = await AssistantMessage.findOne({ conversationId: conversation._id, direction: "incoming", messageType: { $in: ["text", "audio"] }, _id: { $ne: incoming._id } })
+            .sort({ createdAt: -1 })
+            .select("content transcription")
+            .lean();
+          ctx.attachments = [];
+          const next = await agent.continueAfter(ctx, { outcomeMessage: outcome.message, messageId: incoming._id, languageText: lastAsk?.transcription || lastAsk?.content || "" });
+          if (next) await reply(ctx, from, { text: next.reply, buttons: next.buttons, attachments: ctx.attachments });
+        } catch (error) {
+          console.error("Business assistant: follow-up step failed:", error.message);
+        }
+      }
       return finish({ processingStatus: "done", intent: `confirm:${outcome.status}`, actionId: outcome.actionId });
     }
     if (buttonId) {

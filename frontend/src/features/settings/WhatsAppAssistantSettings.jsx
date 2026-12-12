@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, ErrorS
 import { formatDateTime } from "../../utils/format";
 
 // Inbox → WhatsApp Assistant → Setup: link the owner's own WhatsApp number to
-// ChatShop's Assistant number, then manage the shop by chatting with it.
+// Converzi's Assistant number, then manage the shop by chatting with it.
 // (Customer channels are in Settings → Integrations; this is separate.)
 
 const LANGUAGES = [
@@ -175,7 +175,7 @@ function LinkedCard({ status, onChanged }) {
       </div>
       <div className="border-t border-line px-5 py-4">
         <p className="text-caption text-fg-muted">
-          Message {status.assistantNumber ? <span className="font-medium text-fg">{status.assistantNumber}</span> : "the ChatShop Assistant number"} from your linked number. Try:
+          Message {status.assistantNumber ? <span className="font-medium text-fg">{status.assistantNumber}</span> : "the Converzi Assistant number"} from your linked number. Try:
         </p>
         <ul className="mt-2 flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
@@ -336,7 +336,7 @@ export default function WhatsAppAssistantSettings() {
 
       {!status.configured && (
         <Alert tone="info" title="Not set up on this server yet">
-          The ChatShop Assistant WhatsApp number isn't configured. Your administrator needs to add it (README: "WhatsApp AI Business Assistant").
+          The Converzi Assistant WhatsApp number isn't configured. Your administrator needs to add it (README: "WhatsApp AI Business Assistant").
         </Alert>
       )}
       {status.configured && !status.ai?.provider && (

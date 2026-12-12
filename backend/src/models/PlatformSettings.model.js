@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const platformSettingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: "platform", unique: true },
-    platformName: { type: String, default: "ChatShop AI", trim: true },
+    platformName: { type: String, default: "Converzi", trim: true },
     supportEmail: { type: String, default: "", trim: true, lowercase: true },
     contactPhone: { type: String, default: "", trim: true },
     notifications: {
@@ -15,7 +15,7 @@ const platformSettingsSchema = new mongoose.Schema(
       // Send admins a copy of every broadcast
       systemUpdates: { type: Boolean, default: false },
     },
-    // ChatShop AI as the supplier on the invoices it sends shops. GST is
+    // Converzi as the supplier on the invoices it sends shops. GST is
     // charged only once a GSTIN is set; have a tax advisor check these.
     billing: {
       legalName: { type: String, default: "", trim: true },
@@ -36,4 +36,4 @@ const platformSettingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model("PlatformSettings", platformSettingsSchema);
+module.exports = mongoose.models["PlatformSettings"] || mongoose.model("PlatformSettings", platformSettingsSchema);

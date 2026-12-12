@@ -11,7 +11,7 @@ let sentEmails = [];
 const tokenFromEmail = (email) => email.html.match(/reset-password\/([a-f0-9]{64})/)[1];
 
 before(async () => {
-  app = await startApp("chatshop-test-password");
+  app = await startApp("converzi-test-password");
   User = require("../src/models/User.model");
   authService = require("../src/services/auth.service");
   stub(authService, "sendEmail", async (options) => {
@@ -71,6 +71,13 @@ test("wrong password on login returns 401 with a readable message", async () => 
   const res = await login(user.email, "wrong-password");
   assert.equal(res.status, 401);
   assert.equal(res.body.message, "Invalid email or password");
+});
+
+test("login accepts existing credentials with email casing and surrounding spaces", async () => {
+  const { user } = await registerUser(app, { password: "LegacyPass123" });
+  const res = await login(`  ${user.email.toUpperCase()}  `, "LegacyPass123");
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.user.id, user.id);
 });
 
 test("forgot → email → reset → login works end to end, and the link works once", async () => {

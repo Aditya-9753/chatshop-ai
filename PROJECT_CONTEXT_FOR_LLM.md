@@ -1,4 +1,4 @@
-# ChatShop AI: Project Context for an LLM
+# Converzi: Project Context for an LLM
 
 > **Purpose of this file:** Give an AI model everything it needs to understand what this product is, who it is for, what problem it solves, what is already built, how it is built, and where the gaps are, so it can give specific, realistic suggestions for future development.
 >
@@ -8,7 +8,7 @@
 
 ## 1. One-paragraph summary
 
-**ChatShop AI** is a multi-tenant SaaS for small and medium **Indian retailers** (mobile shops, kirana/grocery, garments, electronics, cement and building material, etc.). Retailers take orders over **WhatsApp, Instagram DMs and Facebook Messenger**, and also sell at the **counter**. ChatShop puts all three chat channels into **one inbox**, links each chat to a **customer, catalog and order**, and then handles the **back-office side that Indian shops need**: **GST tax invoices**, **EMI (instalment) sales**, **pay-later / udhaar** credit, IMEI-level stock, staff roles and approvals. A built-in **AI assistant** (Claude or Gemini, with a rules-based fallback) answers questions about the product on the marketing site.
+**Converzi** is a multi-tenant SaaS for small and medium **Indian retailers** (mobile shops, kirana/grocery, garments, electronics, cement and building material, etc.). Retailers take orders over **WhatsApp, Instagram DMs and Facebook Messenger**, and also sell at the **counter**. Converzi puts all three chat channels into **one inbox**, links each chat to a **customer, catalog and order**, and then handles the **back-office side that Indian shops need**: **GST tax invoices**, **EMI (instalment) sales**, **pay-later / udhaar** credit, IMEI-level stock, staff roles and approvals. A built-in **AI assistant** (Claude or Gemini, with a rules-based fallback) answers questions about the product on the marketing site.
 
 **Short version:** *"WhatsApp inbox + CRM + GST billing + EMI/credit management for Indian shops, sold as a monthly subscription."*
 
@@ -16,7 +16,7 @@
 
 ## 2. The problem we are solving
 
-| Pain for an Indian shop owner | How ChatShop addresses it |
+| Pain for an Indian shop owner | How Converzi addresses it |
 |---|---|
 | Customers message on WhatsApp, Instagram and Facebook; the owner juggles three apps and loses orders | One unified, real-time inbox with sent/delivered/read ticks |
 | Orders are taken in chat but written in a notebook or lost | Orders created from the chat, tied to the customer, with payment status (COD / UPI / Razorpay) |
@@ -151,14 +151,14 @@ Mounted at `/api/emi`, with its own sidebar section ("EMI & Billing") and pages 
 - **Staff and RBAC:** Store Admin, Cashier, Accountant, Collection Agent, owner-defined custom roles; approval queue; "My Work" dashboard per role; multi-store
 - **Settings** at tenant and store level with an "effective settings" resolver
 - **Background jobs:** daily 09:00 IST overdue job (days-past-due, late fees, reminders); every 5 minutes it sends queued WhatsApp reminders
-- Super-admin side: shops request EMI access, which the ChatShop team approves
+- Super-admin side: shops request EMI access, which the Converzi team approves
 
-### 6.8 Platform billing (ChatShop charging its own customers)
+### 6.8 Platform billing (Converzi charging its own customers)
 - Plans in the database (Starter, Business, Premium, Done-for-you one-time), editable by Super Admin
 - Subscriptions: start, cancel, resume, 14-day trial, expiry and renewal-reminder job (02:30 IST)
 - Platform invoices (with GST if the platform is GST-registered), payments, refunds, Razorpay checkout, webhook, revenue export, void and sync
 
-### 6.9 AI assistant ("ChatShop AI") on the website
+### 6.9 AI assistant ("Converzi") on the website
 - Provider selectable via `ASSISTANT_PROVIDER` = `claude` | `gemini` | `off`; first key found wins when unset
 - Claude (`claude-opus-5-5`, low effort, prompt-cached, safety-decline fallback) or Gemini (tries several models in order when one is busy)
 - **Rules-based fallback** when there is no key or the AI call fails, so the widget never goes dead
