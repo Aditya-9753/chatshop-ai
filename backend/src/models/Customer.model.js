@@ -69,4 +69,4 @@ customerSchema.index({ userId: 1, platform: 1, platformId: 1 });
 customerSchema.index({ userId: 1, lastMessageDate: -1 });
 customerSchema.index({ userId: 1, createdAt: -1 });
 
-module.exports = mongoose.model("Customer", customerSchema);
+module.exports = mongoose.models["Customer"] || mongoose.model("Customer", customerSchema);

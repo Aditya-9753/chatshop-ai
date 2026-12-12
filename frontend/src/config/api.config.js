@@ -39,6 +39,7 @@ export const API_ENDPOINTS = {
     FACEBOOK_CONFIG: "/users/facebook-config",
     AI_CONFIG: "/users/ai-config",
     BUSINESS_INFO: "/users/business-info",
+    INVOICE_DESIGN: "/users/business-info/invoice-design",
     DELETE_ACCOUNT: "/users/account",
   },
 

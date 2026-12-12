@@ -1,5 +1,7 @@
 # Production Deployment Guide
 
+> **Current Render deployment:** see the repository-root [DEPLOY_RENDER_GITHUB.md](../DEPLOY_RENDER_GITHUB.md). This legacy guide covers other hosting instructions and does not include the current GitHub checks, Render Blueprint, or production bootstrap requirements.
+
 ## 🚀 Deploy to Production in 1 Hour
 
 ### Prerequisites

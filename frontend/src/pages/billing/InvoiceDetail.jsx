@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, CalendarClock, Printer, Wallet } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, CalendarClock, FileDown, Printer, Wallet } from "lucide-react";
 import { Alert, Button, Card, CardBody, CardHeader, DetailRow, ErrorState, Input, Modal, PageHeader, PageLoader, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { formatDateTime } from "../../utils/format";
@@ -56,6 +56,36 @@ function CancelRequest({ invoice, onDone }) {
 
 const OPEN = ["UNPAID", "PARTIALLY_PAID"];
 const PURPOSE_LABELS = { SALE: "At sale", EMI: "EMI", FORECLOSURE: "Foreclosure", DUE: "Later payment" };
+
+function InvoicePdfActions({ invoice }) {
+  const toast = useToast();
+  const [downloading, setDownloading] = useState(false);
+
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const blob = await emiApi.download(`/invoices/${invoice._id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Invoice-${String(invoice.invoiceNo).replace(/[^\w.-]/g, "_")}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error.message || "Couldn't download invoice PDF");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="secondary" icon={FileDown} loading={downloading} onClick={download}>
+        Download PDF
+      </Button>
+    </>
+  );
+}
 
 // Money for a pay-later sale, taken after the sale
 function CollectDue({ invoice, onDone }) {
@@ -168,6 +198,7 @@ function Detail() {
             {owing && can("payment.collect") && <RemindDue invoice={invoice} />}
             {owing && can("payment.collect") && <CollectDue invoice={invoice} onDone={reload} />}
             {can("approval.create") && invoice.status !== "CANCELLED" && !pendingCancel && <CancelRequest invoice={invoice} onDone={reload} />}
+            <InvoicePdfActions invoice={invoice} />
             <Button icon={Printer} onClick={() => printTaxInvoice(data)}>
               Print
             </Button>

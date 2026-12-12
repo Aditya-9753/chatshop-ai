@@ -1,0 +1,26 @@
+flowchart TD
+  FE[Frontend form or view] -->|HTTP method + JSON| API[Express route]
+  API --> MW[Common middleware: raw body / rate limit / request id]
+  MW --> AUTH{Route protected?}
+  AUTH -->|yes| JWT[JWT + role + tenant/store authorization]
+  AUTH -->|no| VALID[Route validation]
+  JWT --> VALID
+  VALID -->|invalid| E4[400 / 401 / 403 safe error]
+  VALID -->|valid| CTRL[Controller / route handler]
+  CTRL --> SVC[Domain service applies ownership filter]
+  SVC --> OP{Operation}
+  OP -->|Create| C[Model.create / insertOne / upsert]
+  OP -->|Read| R[find / findOne / aggregate]
+  OP -->|Update| U[save / updateOne / findOneAndUpdate]
+  OP -->|Delete| D[soft-delete flag / delete query / no route]
+  C --> DB[(MongoDB collection with _id and indexes)]
+  R --> DB
+  U --> DB
+  D --> DB
+  DB --> SERIAL[Projection, optional populate, toJSON transform]
+  SERIAL --> RESP[HTTP JSON / realtime event]
+  C -.->|validation or duplicate key| EH[Error mapping / Guardian for 5xx]
+  R -.-> EH
+  U -.-> EH
+  D -.-> EH
+  EH --> RESP

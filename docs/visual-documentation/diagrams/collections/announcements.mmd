@@ -1,0 +1,14 @@
+%% Collection: announcements; model: Announcement. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Dashboard announcements] --> API[API / ingress: users/admin]
+  API --> S[Backend service: Admin tools]
+  S --> C[MongoDB collection: announcements]
+  Create[Create: Admin announcement routes (inspect admin.routes.js)] --> S
+  Read[Read: GET /api/users/announcements; admin reads] --> S
+  Update[Update: Admin announcement routes] --> S
+  Delete[Delete: Admin announcement routes] --> S
+  Refs[Relationship / embedded data: No declared refs assumed] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

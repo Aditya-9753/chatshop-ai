@@ -1,0 +1,14 @@
+%% Collection: orders; model: Order. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Orders, OrderDrawer, EmiPayment] --> API[API / ingress: orders, EMI bridge]
+  API --> S[Backend service: Order service/controller, bridge service]
+  S --> C[MongoDB collection: orders]
+  Create[Create: POST /api/orders; counter sale bridge] --> S
+  Read[Read: GET /api/orders[/:id], stats] --> S
+  Update[Update: PUT /api/orders/:id/status; payment updates] --> S
+  Delete[Delete: DELETE /api/orders/:id] --> S
+  Refs[Relationship / embedded data: User, Customer, embedded items[].Product, optional Invoice] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

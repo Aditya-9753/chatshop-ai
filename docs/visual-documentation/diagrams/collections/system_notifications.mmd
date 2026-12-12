@@ -1,0 +1,14 @@
+%% Collection: system_notifications; model: GuardianNotification. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: GuardianNotifications] --> API[API / ingress: System Guardian]
+  API --> S[Backend service: notification service]
+  S --> C[MongoDB collection: system_notifications]
+  Create[Create: Incident notification creation] --> S
+  Read[Read: Notification list APIs] --> S
+  Update[Update: Mark read updates readAt] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: incidentId -> Incident; recipientUserId -> User optional] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

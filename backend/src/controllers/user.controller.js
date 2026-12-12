@@ -187,7 +187,7 @@ exports.updateAIConfig = async (req, res) => {
     );
   } catch (error) {
     console.error("Update AI config error:", error);
-    return ResponseHandler.error(res, error.message);
+    return ResponseHandler.error(res, error.message, error.statusCode || 500);
   }
 };
 
@@ -205,7 +205,36 @@ exports.updateBusinessInfo = async (req, res) => {
     );
   } catch (error) {
     console.error("Update business info error:", error);
-    return ResponseHandler.error(res, error.message);
+    return ResponseHandler.error(res, error.message, error.statusCode || 500);
+  }
+};
+
+exports.updateInvoiceDesign = async (req, res) => {
+  try {
+    let design;
+    let removeAssets;
+    try {
+      design = JSON.parse(req.body.design || "{}");
+      removeAssets = JSON.parse(req.body.removeAssets || "[]");
+    } catch {
+      return ResponseHandler.badRequest(res, "Invoice design data is invalid");
+    }
+
+    const assetPaths = {};
+    for (const field of ["logo", "qrCode", "signature"]) {
+      const file = req.files?.[field]?.[0];
+      if (file) assetPaths[field] = `/uploads/invoice-design/${file.filename}`;
+    }
+    const businessInfo = await userService.updateInvoiceDesign(
+      req.user._id,
+      design,
+      assetPaths,
+      removeAssets
+    );
+    return ResponseHandler.success(res, businessInfo, "Custom invoice design saved");
+  } catch (error) {
+    console.error("Update invoice design error:", error);
+    return ResponseHandler.error(res, error.message, error.statusCode || 500);
   }
 };
 

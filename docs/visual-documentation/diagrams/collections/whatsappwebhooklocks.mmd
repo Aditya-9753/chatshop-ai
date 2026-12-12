@@ -1,0 +1,14 @@
+%% Collection: whatsappwebhooklocks; model: WhatsAppWebhookLock. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: No direct frontend] --> API[API / ingress: WhatsApp webhook queue]
+  API --> S[Backend service: webhook queue service]
+  S --> C[MongoDB collection: whatsappwebhooklocks]
+  Create[Create: Atomic lease acquire] --> S
+  Read[Read: Lease lookup] --> S
+  Update[Update: Lease renewal/release] --> S
+  Delete[Delete: TTL expiry] --> S
+  Refs[Relationship / embedded data: Partition key lease; no business FK] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

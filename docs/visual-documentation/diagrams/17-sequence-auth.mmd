@@ -1,0 +1,32 @@
+sequenceDiagram
+  actor U as User
+  participant FE as React AuthContext
+  participant API as Express /api/auth
+  participant MW as validation and auth middleware
+  participant C as Auth controller
+  participant S as Auth service
+  participant M as User model
+  participant DB as MongoDB users
+  U->>FE: Submit email and password
+  FE->>API: POST login
+  API->>MW: Validate request and rate limits
+  MW-->>API: Valid request
+  API->>C: login handler
+  C->>S: authenticate credentials
+  S->>M: find user by normalized email
+  M->>DB: findOne({email})
+  DB-->>M: user document (password selected explicitly)
+  M-->>S: user
+  S->>S: bcrypt compare; check verified/approval/2FA gates
+  alt Invalid credentials or blocked account
+    S-->>C: typed auth error
+    C-->>FE: safe 4xx JSON
+  else 2FA challenge required
+    S-->>C: challenge response
+    C-->>FE: 2FA step required
+  else Authenticated
+    S->>S: sign JWT with identity/role claims
+    S-->>C: token + user
+    C-->>FE: token + sanitized user JSON
+  end
+  FE-->>U: authenticated view or actionable error

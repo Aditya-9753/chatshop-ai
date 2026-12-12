@@ -1,0 +1,14 @@
+%% Collection: messages; model: Message. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Messages, ChatThread, Composer] --> API[API / ingress: messages, WhatsApp/Instagram/Facebook]
+  API --> S[Backend service: Message, inbound, channel services]
+  S --> C[MongoDB collection: messages]
+  Create[Create: POST /api/messages/send; inbound webhooks] --> S
+  Read[Read: GET /api/messages[/:customerId], conversation reads] --> S
+  Update[Update: PUT read/edit; delivery/status updates] --> S
+  Delete[Delete: DELETE /api/messages/:id (soft delete)] --> S
+  Refs[Relationship / embedded data: User, Customer, replyTo Message, seenBy User; conversationId indexed without ref] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

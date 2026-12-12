@@ -1,0 +1,14 @@
+%% Collection: system_incidents; model: Incident. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Incident Center, Incident Details] --> API[API / ingress: System Guardian]
+  API --> S[Backend service: incident/detection/recovery services]
+  S --> C[MongoDB collection: system_incidents]
+  Create[Create: Guardian detection/error middleware] --> S
+  Read[Read: Guardian incident APIs] --> S
+  Update[Update: Acknowledge/assign/resolve/reopen paths] --> S
+  Delete[Delete: No hard delete route; recovery/status actions] --> S
+  Refs[Relationship / embedded data: shopId/userId/assignedTo -> User] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

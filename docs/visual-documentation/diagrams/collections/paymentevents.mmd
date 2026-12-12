@@ -1,0 +1,14 @@
+%% Collection: paymentevents; model: PaymentEvent. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: No direct CRUD UI] --> API[API / ingress: Razorpay webhook]
+  API --> S[Backend service: payments service]
+  S --> C[MongoDB collection: paymentevents]
+  Create[Create: POST /api/webhooks/razorpay event ingestion] --> S
+  Read[Read: Webhook dedupe/reconciliation] --> S
+  Update[Update: Event attempt/result update] --> S
+  Delete[Delete: No delete route found] --> S
+  Refs[Relationship / embedded data: Gateway + eventId idempotency key; refs retained as summary IDs] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

@@ -1,0 +1,14 @@
+%% Collection: system_audit_logs; model: GuardianAuditLog. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Audit Logs] --> API[API / ingress: System Guardian]
+  API --> S[Backend service: audit/recovery service]
+  S --> C[MongoDB collection: system_audit_logs]
+  Create[Create: Admin action audit append] --> S
+  Read[Read: Audit APIs] --> S
+  Update[Update: Append-only] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: incidentId -> Incident; actorUserId -> User] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

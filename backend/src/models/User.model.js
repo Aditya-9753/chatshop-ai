@@ -176,6 +176,42 @@ const userSchema = new mongoose.Schema(
       businessEmail: String,
       businessPhone: String,
       description: String,
+      invoiceSettings: {
+        customDesign: {
+          logoPath: String,
+          qrCodePath: String,
+          signaturePath: String,
+          layout: { type: String, enum: ["classic", "modern", "compact", "centered", "split", "custom"], default: "classic" },
+          headerAlignment: { type: String, enum: ["left", "center", "right"], default: "left" },
+          tableStyle: { type: String, enum: ["plain", "striped", "grid"], default: "plain" },
+          sectionSpacing: { type: String, enum: ["compact", "normal", "relaxed"], default: "normal" },
+          totalsAlignment: { type: String, enum: ["left", "right"], default: "right" },
+          sectionsOrder: {
+            type: [{ type: String, enum: ["customer", "items", "totals", "notes", "terms", "qrCode", "signature"] }],
+            default: ["customer", "items", "totals", "notes", "terms", "qrCode", "signature"],
+          },
+          accentColor: { type: String, default: "#2563eb", match: /^#[0-9a-fA-F]{6}$/ },
+          fontFamily: { type: String, enum: ["sans", "serif", "mono"], default: "sans" },
+          headerText: { type: String, trim: true, maxlength: 120, default: "" },
+          footerText: { type: String, trim: true, maxlength: 300, default: "" },
+          terms: { type: [{ type: String, trim: true, maxlength: 300 }], default: [] },
+          columns: {
+            type: [{ type: String, enum: ["item", "quantity", "price", "amount"] }],
+            default: ["item", "quantity", "price", "amount"],
+          },
+          showLogo: { type: Boolean, default: true },
+          showAddress: { type: Boolean, default: true },
+          showPhone: { type: Boolean, default: true },
+          showGst: { type: Boolean, default: true },
+          showCustomer: { type: Boolean, default: true },
+          showShipping: { type: Boolean, default: true },
+          showNotes: { type: Boolean, default: true },
+          showTax: { type: Boolean, default: true },
+          showPaymentMethod: { type: Boolean, default: true },
+          showQrCode: { type: Boolean, default: false },
+          showSignature: { type: Boolean, default: false },
+        },
+      },
     },
     stats: {
       totalMessages: { type: Number, default: 0 },
@@ -211,6 +247,7 @@ const userSchema = new mongoose.Schema(
     emailVerificationToken: { type: String, select: false },
     emailVerificationExpires: { type: Date, select: false },
     emailVerificationSentAt: Date,
+    emailVerificationSendCount: { type: Number, default: 0, select: false },
     emailVerificationCodeHash: { type: String, select: false },
     emailVerificationCodeExpires: { type: Date, select: false },
     emailVerificationCodeAttempts: { type: Number, default: 0, select: false },
@@ -278,4 +315,4 @@ userSchema.methods.changedAdminPanelPasswordAfter = function (iat) {
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ "subscription.status": 1 });
 
-module.exports = mongoose.model("User", userSchema);
+module.exports = mongoose.models["User"] || mongoose.model("User", userSchema);

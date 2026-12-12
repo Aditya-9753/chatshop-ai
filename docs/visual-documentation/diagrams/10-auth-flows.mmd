@@ -1,0 +1,27 @@
+flowchart LR
+  subgraph Registration
+    R1[Register form] --> R2[POST /api/auth register]
+    R2 --> R3[Validate fields and duplicate/reserved email]
+    R3 --> R4[Hash password and create users document]
+    R4 --> R5[Send email/phone verification]
+    R5 --> R6[Verify code/token and set verification state]
+  end
+  subgraph Login
+    L1[Login form] --> L2[POST /api/auth login]
+    L2 --> L3[Find user + compare password]
+    L3 --> L4{verified, approved, active?}
+    L4 -->|no| LX[Reject / verification or approval response]
+    L4 -->|yes| L5{2FA enabled?}
+    L5 -->|yes| L6[Verify TOTP challenge]
+    L5 -->|no| L7[Sign JWT]
+    L6 --> L7
+    L7 --> L8[Return token + sanitized user]
+  end
+  subgraph ProtectedRequest
+    P1[Bearer token] --> P2[auth middleware: verify signature/expiry]
+    P2 --> P3{Password change or staff invalidation?}
+    P3 -->|yes| P4[401]
+    P3 -->|no| P5[Attach request identity]
+    P5 --> P6[admin middleware or EMI RBAC if needed]
+    P6 --> P7[Scoped controller/service query]
+  end

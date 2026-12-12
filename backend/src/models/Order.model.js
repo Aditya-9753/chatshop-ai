@@ -93,4 +93,4 @@ orderSchema.index({ userId: 1, createdAt: -1 });
 // One customer's order history
 orderSchema.index({ userId: 1, customerId: 1, createdAt: -1 });
 
-module.exports = mongoose.model("Order", orderSchema);
+module.exports = mongoose.models["Order"] || mongoose.model("Order", orderSchema);

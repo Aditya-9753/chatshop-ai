@@ -20,6 +20,7 @@ const {
   updateFacebookConfig,
   updateAIConfig,
   updateBusinessInfo,
+  updateInvoiceDesign,
   resendEmailVerification,
   sendPhoneVerification,
   verifyPhone,
@@ -87,6 +88,16 @@ router.put("/ai-config", protect, updateAIConfig);
 // @desc    Update business information
 // @access  Private
 router.put("/business-info", protect, updateBusinessInfo);
+router.put(
+  "/business-info/invoice-design",
+  protect,
+  upload.invoiceDesign.fields([
+    { name: "logo", maxCount: 1 },
+    { name: "qrCode", maxCount: 1 },
+    { name: "signature", maxCount: 1 },
+  ]),
+  updateInvoiceDesign
+);
 
 const tools = require("../controllers/adminTools.controller");
 

@@ -1,0 +1,14 @@
+%% Collection: system_health_checks; model: HealthCheck. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: SystemHealth] --> API[API / ingress: System Guardian]
+  API --> S[Backend service: health service]
+  S --> C[MongoDB collection: system_health_checks]
+  Create[Create: Health check recorder] --> S
+  Read[Read: Health API reads] --> S
+  Update[Update: New check snapshot; no update API] --> S
+  Delete[Delete: Retention policy/runtime cleanup UNKNOWN] --> S
+  Refs[Relationship / embedded data: No refs; Mixed metadata] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

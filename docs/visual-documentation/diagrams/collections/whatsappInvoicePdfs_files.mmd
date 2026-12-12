@@ -1,0 +1,14 @@
+%% Collection: whatsappInvoicePdfs.files; model: GridFS files. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Invoice download/preview] --> API[API / ingress: WhatsApp billing]
+  API --> S[Backend service: GridFS storage service]
+  S --> C[MongoDB collection: whatsappInvoicePdfs.files]
+  Create[Create: GridFS upload from bill worker] --> S
+  Read[Read: Download by fileId] --> S
+  Update[Update: GridFS metadata update] --> S
+  Delete[Delete: GridFS delete path where bill cleanup applies; verify handler] --> S
+  Refs[Relationship / embedded data: GridFS bucket file metadata; associated by fileId from WhatsAppBillJob] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

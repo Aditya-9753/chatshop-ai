@@ -1,0 +1,14 @@
+%% Collection: whatsappwebhookjobs; model: WhatsAppWebhookJob. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: No direct CRUD UI; inbox receives effects] --> API[API / ingress: WhatsApp webhook queue]
+  API --> S[Backend service: webhook queue service/worker]
+  S --> C[MongoDB collection: whatsappwebhookjobs]
+  Create[Create: Verified webhook enqueue] --> S
+  Read[Read: Worker claims job] --> S
+  Update[Update: Worker status/retry updates] --> S
+  Delete[Delete: TTL policy when deleteAfter reached] --> S
+  Refs[Relationship / embedded data: payload is embedded Mixed; no entity ref] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

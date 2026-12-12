@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { CreditCard, Lock, Plug, Sparkles, User, Users } from "lucide-react";
+import { CreditCard, Lock, Paintbrush, Plug, Sparkles, User, Users } from "lucide-react";
 import api from "../services/api.service";
 import { API_ENDPOINTS } from "../config/api.config";
 import { Card, cn, ErrorState, PageHeader, Skeleton } from "../components/ui";
@@ -8,9 +8,11 @@ import ProfileSettings from "../features/settings/ProfileSettings";
 import ChannelSettings from "../features/settings/ChannelSettings";
 import { AiSettings, SecuritySettings, TeamSettings } from "../features/settings/AccountSettings";
 import PlanBilling from "../features/settings/PlanBilling";
+import InvoiceDesigner from "../features/settings/InvoiceDesigner";
 
 const SECTIONS = [
   { value: "profile", label: "Profile", icon: User, component: ProfileSettings },
+  { value: "invoice-design", label: "Customize Invoice Design", icon: Paintbrush, component: InvoiceDesigner },
   { value: "channels", label: "Integrations", icon: Plug, component: ChannelSettings },
   { value: "ai", label: "AI replies", icon: Sparkles, component: AiSettings },
   { value: "billing", label: "Plan & billing", icon: CreditCard, component: PlanBilling },
@@ -71,7 +73,7 @@ const Settings = () => {
           </ul>
         </nav>
 
-        <div className="min-w-0 flex-1 lg:max-w-3xl">
+        <div className={`min-w-0 flex-1 ${active.value === "invoice-design" ? "lg:max-w-none" : "lg:max-w-3xl"}`}>
           {error ? (
             <Card>
               <ErrorState title="Couldn't load your settings" description={error} onRetry={load} />

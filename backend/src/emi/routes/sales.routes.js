@@ -6,12 +6,14 @@ const Conversation = require("../../models/Conversation.model");
 const { Store } = require("../models/platform");
 const { InventoryItem, Invoice, Payment } = require("../models/sales");
 const { EmiContract, NbfcCase, Approval } = require("../models/finance");
+const User = require("../../models/User.model");
 const { buildSchedule } = require("../domain/emi");
 const { fmt } = require("../domain/money");
 const { need, can } = require("../middleware/rbac");
 const { ah, AppError, scoped, audit, isOid, today } = require("../utils/helpers");
 const { resolveSettings } = require("../services/settings.service");
 const checkoutService = require("../services/checkout.service");
+const invoicePdf = require("../services/invoicePdf.service");
 const approvalService = require("../services/approval.service");
 const bridge = require("../services/bridge.service");
 const dues = require("../services/dues.service");
@@ -317,6 +319,23 @@ r.get(
     const invoices = await Invoice.find(filter).sort({ createdAt: -1 }).limit(Math.min(Number(req.query.limit) || 200, 500)).select("-lines.listPrice").lean();
     ok(res, invoices);
   })
+);
+
+r.get(
+  "/invoices/:id/pdf",
+  need("invoice.read"),
+  ah(async (req, res) => {
+    if (!isOid(req.params.id)) throw new AppError(400, "ID galat hai");
+    const data = await invoicePdf.loadInvoice(req.emi.tenantId, req.params.id);
+    const pdf = await invoicePdf.renderInvoicePdf(data);
+    const filename = `Invoice-${String(data.invoice.invoiceNo || req.params.id).replace(/[^\w.-]/g, "_")}.pdf`;
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+    });
+    res.send(pdf);
+  }),
 );
 
 r.get(

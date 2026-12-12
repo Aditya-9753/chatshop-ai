@@ -1,0 +1,14 @@
+%% Collection: subscriptionevents; model: SubscriptionEvent. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: PlanBilling history/admin billing] --> API[API / ingress: platform billing]
+  API --> S[Backend service: subscriptions service/jobs]
+  S --> C[MongoDB collection: subscriptionevents]
+  Create[Create: Subscription lifecycle service/job] --> S
+  Read[Read: Subscription history and reporting] --> S
+  Update[Update: Append event lifecycle; no normal update] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: merchantId/actor -> User; invoiceId/paymentId -> platform billing models] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

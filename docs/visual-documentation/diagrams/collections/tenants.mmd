@@ -1,0 +1,14 @@
+%% Collection: tenants; model: Tenant. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Billing activation/admin] --> API[API / ingress: EMI]
+  API --> S[Backend service: tenant bootstrap/admin services]
+  S --> C[MongoDB collection: tenants]
+  Create[Create: Owner onboarding/provisioning service] --> S
+  Read[Read: EMI context/admin routes] --> S
+  Update[Update: Tenant status/settings admin paths] --> S
+  Delete[Delete: No ordinary user delete route] --> S
+  Refs[Relationship / embedded data: _id is User id (ref); one tenant per shop owner by design] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

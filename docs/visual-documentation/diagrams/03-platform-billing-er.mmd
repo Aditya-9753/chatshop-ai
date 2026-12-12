@@ -1,0 +1,22 @@
+%% Platform subscription billing. User.plan is a string code, not a ref.
+erDiagram
+  User ||--o{ PlatformInvoice : merchantId
+  User ||--o{ PlatformPayment : merchantId
+  User ||--o{ SubscriptionEvent : merchantId_actor
+  Plan ||..o{ User : subscription_plan_code_string
+  PlatformInvoice o|--o{ PlatformPayment : invoiceId_optional
+  PlatformPayment ||--o{ PlatformRefund : paymentId
+  PlatformInvoice o|--o{ PlatformRefund : invoiceId
+  PlatformInvoice o|--o{ PlatformInvoice : originalInvoiceId_credit_note
+  PlatformPayment o|--o{ PlatformInvoice : allocations_paymentId
+  PlatformInvoice o|--o{ PlatformSubscriptionEvent : invoiceId
+  PlatformPayment o|--o{ PlatformSubscriptionEvent : paymentId
+  BillingCounter
+  User { ObjectId _id PK string subscription_plan_code }
+  Plan { ObjectId _id PK string code UK string interval number price }
+  PlatformInvoice { ObjectId _id PK ObjectId merchantId FK ObjectId paymentId FK string invoiceNo array lines }
+  PlatformPayment { ObjectId _id PK ObjectId merchantId FK ObjectId invoiceId FK string paymentRef }
+  PaymentEvent { ObjectId _id PK string gateway string eventId UK object summary }
+  PlatformRefund { ObjectId _id PK ObjectId paymentId FK ObjectId invoiceId FK number amountPaise string status }
+  PlatformSubscriptionEvent { ObjectId _id PK ObjectId merchantId FK ObjectId invoiceId FK ObjectId paymentId FK }
+  BillingCounter { ObjectId _id PK string name number value }

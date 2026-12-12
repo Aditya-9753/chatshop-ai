@@ -1,0 +1,14 @@
+%% Collection: emiinstallments; model: EmiInstallment. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: EMI detail/payments] --> API[API / ingress: EMI]
+  API --> S[Backend service: checkout/dues/overdue services]
+  S --> C[MongoDB collection: emiinstallments]
+  Create[Create: Generated with contract] --> S
+  Read[Read: EMI due lists/detail] --> S
+  Update[Update: Payment allocation/status updates] --> S
+  Delete[Delete: No delete route; cancel state] --> S
+  Refs[Relationship / embedded data: EmiContract, Store, Customer; tenantId injected] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

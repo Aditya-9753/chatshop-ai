@@ -1,0 +1,14 @@
+%% Collection: whatsappbilldrafts; model: WhatsAppBillDraft. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Messages / WhatsApp bill flow] --> API[API / ingress: WhatsApp billing]
+  API --> S[Backend service: WhatsApp bill service]
+  S --> C[MongoDB collection: whatsappbilldrafts]
+  Create[Create: Bill draft creation from WhatsApp conversation] --> S
+  Read[Read: Draft confirmation/status lookup] --> S
+  Update[Update: Status and invoice linkage updates] --> S
+  Delete[Delete: TTL expiry; cancel status] --> S
+  Refs[Relationship / embedded data: User tenant, Customer, Store, embedded Product items, Invoice] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

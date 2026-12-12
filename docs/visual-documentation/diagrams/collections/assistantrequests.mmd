@@ -1,0 +1,14 @@
+%% Collection: assistantrequests; model: AssistantRequest. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Chatbot, Admin Assistant] --> API[API / ingress: assistant]
+  API --> S[Backend service: assistant service/task executor]
+  S --> C[MongoDB collection: assistantrequests]
+  Create[Create: POST /api/assistant request] --> S
+  Read[Read: Poll/get request status routes] --> S
+  Update[Update: Processing/completion/error lifecycle] --> S
+  Delete[Delete: TTL expiresAt] --> S
+  Refs[Relationship / embedded data: taskResults embedded; no user ref declared] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d

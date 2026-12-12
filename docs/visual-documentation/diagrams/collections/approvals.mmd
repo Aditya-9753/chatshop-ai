@@ -1,0 +1,14 @@
+%% Collection: approvals; model: Approval. API verbs are route-code evidence where named; UNKNOWN is explicit.
+flowchart LR
+  UI[Frontend: Approvals] --> API[API / ingress: EMI maker-checker]
+  API --> S[Backend service: approval service]
+  S --> C[MongoDB collection: approvals]
+  Create[Create: Request high EMI/waiver/foreclosure/cancel] --> S
+  Read[Read: Pending/detail routes] --> S
+  Update[Update: Approve/reject decisions] --> S
+  Delete[Delete: No delete route] --> S
+  Refs[Relationship / embedded data: Store, requestedBy/decidedBy User; refModel/refId polymorphic APP; tenantId injected] -. references .-> C
+  C -->|response or event| S
+  S --> UI
+  Source[Evidence: Mongoose model + route/service mapping; verify exact handler for UNKNOWN entries]:::note
+  classDef note fill:#eef5ff,stroke:#5684c1,color:#172b4d
