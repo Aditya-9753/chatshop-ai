@@ -2,7 +2,7 @@
 
 ## Overview
 
-Complete Facebook Messenger integration has been added to the ChatShop AI platform alongside existing WhatsApp and Instagram functionality.
+Complete Facebook Messenger integration has been added to the Converzi platform alongside existing WhatsApp and Instagram functionality.
 
 ## Backend Implementation
 
@@ -237,7 +237,7 @@ Content-Type: application/json
 
 {
   "recipientId": "recipient_psid",
-  "text": "Hello from ChatShop AI!",
+  "text": "Hello from Converzi!",
   "type": "text"
 }
 ```

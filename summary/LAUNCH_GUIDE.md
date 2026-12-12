@@ -118,7 +118,7 @@ npm run dev
 ### Default Credentials
 
 ```
-Email: admin@chatshopai.com
+Email: admin@converzi.com
 Password: Admin@12345
 ```
 

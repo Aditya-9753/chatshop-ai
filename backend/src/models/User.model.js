@@ -81,7 +81,7 @@ const userSchema = new mongoose.Schema(
     },
     emailVerifiedAt: Date,
     phoneVerified: { type: Boolean, default: false },
-    // The shop's ChatShop plan. Plan codes live in the plans collection
+    // The shop's Converzi plan. Plan codes live in the plans collection
     // (src/billing), so the Super Admin can add plans.
     subscription: {
       plan: { type: String, default: null, lowercase: true, trim: true },

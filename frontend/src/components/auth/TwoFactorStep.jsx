@@ -32,7 +32,7 @@ export default function TwoFactorStep({ challengeToken, onDone, onCancel }) {
       <div className="flex items-start gap-3 rounded-lg border border-line bg-surface-2 p-3">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
         <p className="text-caption text-fg-muted">
-          Two-factor login is on for this account. Open your authenticator app and enter the 6-digit code for ChatShop.
+          Two-factor login is on for this account. Open your authenticator app and enter the 6-digit code for Converzi.
         </p>
       </div>
       <Input

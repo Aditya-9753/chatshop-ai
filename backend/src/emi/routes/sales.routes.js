@@ -32,7 +32,7 @@ const loadStore = ah(async (req, res, next) => {
   next();
 });
 
-// ---- Customers (ChatShop's customers, with KYC) ----
+// ---- Customers (Converzi's customers, with KYC) ----
 
 r.get(
   "/customers",

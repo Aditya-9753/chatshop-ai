@@ -30,7 +30,7 @@ const createDefaultAdmin = async () => {
 
       admin = await User.create({
         name: "Super Admin",
-        email: process.env.ADMIN_EMAIL || "admin@chatshopai.com",
+        email: process.env.ADMIN_EMAIL || "admin@converzi.com",
         password: hashedPassword,
         role: "admin",
         isVerified: true,

@@ -42,7 +42,7 @@ async function gstContext(userId) {
  * Check and price a bill. items: [{ productId, quantity }] (ids already
  * resolved to this shop's products). Returns { payload, summary }.
  */
-async function prepareBill(userId, { customerId, items, paymentMethod = "cash" }) {
+async function prepareBill(userId, { customerId, items, paymentMethod = "cash", withoutGst = false }) {
   const customer = await Customer.findOne({ _id: customerId, userId });
   if (!customer) throw new BillError("Customer not found.");
   if (!Array.isArray(items) || !items.length) throw new BillError("Add at least one product.");
@@ -67,13 +67,15 @@ async function prepareBill(userId, { customerId, items, paymentMethod = "cash" }
   }
 
   const method = paymentMethod === "upi" ? "upi" : paymentMethod === "unpaid" ? "unpaid" : "cash";
+  // withoutGst ("bina GST"): with EMI & Billing on it is still an invoice in
+  // Billing → Invoices, just of type "without GST"
   const gst = await gstContext(userId);
   let engine = "order";
   let totals;
   if (gst) {
     if (method === "unpaid") throw new BillError("GST bills from WhatsApp must be paid (cash or UPI). Make credit sales from the dashboard.");
     const { previewSale } = require("../emi/services/checkout.service");
-    const body = { customerId: String(customer._id), items: lines.map((l) => ({ productId: l.productId, qty: l.quantity })), finance: { type: "NONE" } };
+    const body = { customerId: String(customer._id), items: lines.map((l) => ({ productId: l.productId, qty: l.quantity })), finance: { type: "NONE" }, ...(withoutGst && { withoutGst: true }) };
     const priced = await previewSale(gst.req, gst.store._id, { ...body, payments: [] });
     const gross = priced.invoice.grossTotal;
     const check = await previewSale(gst.req, gst.store._id, { ...body, payments: [{ method: method === "upi" ? "UPI" : "CASH", amount: gross }] });
@@ -100,16 +102,16 @@ async function prepareBill(userId, { customerId, items, paymentMethod = "cash" }
     "",
     ...totals.lines.map((l) => `${l.name} × ${l.quantity} = ${fmt(l.total)}`),
     "",
-    engine === "gst_invoice" ? `Taxable ${fmt(totals.taxable)} + GST ${fmt(totals.tax)} (included)` : null,
+    engine === "gst_invoice" && !withoutGst ? `Taxable ${fmt(totals.taxable)} + GST ${fmt(totals.tax)} (included)` : null,
     `Total: ${fmt(totals.total)}`,
     `Payment: ${method === "upi" ? "UPI" : method === "unpaid" ? "Not paid yet" : "Cash"}`,
-    engine === "gst_invoice" ? "Type: GST tax invoice" : "Type: Counter bill",
+    engine === "gst_invoice" ? (withoutGst ? "Type: Invoice without GST" : "Type: GST tax invoice") : withoutGst ? "Type: Counter bill (without GST)" : "Type: Counter bill",
   ]
     .filter((line) => line !== null)
     .join("\n");
 
   return {
-    payload: { customerId: String(customer._id), items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })), paymentMethod: method, engine, expectedTotal: totals.total },
+    payload: { customerId: String(customer._id), items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })), paymentMethod: method, engine, expectedTotal: totals.total, ...(withoutGst && { withoutGst: true }) },
     summary,
   };
 }
@@ -134,6 +136,7 @@ async function createBill(userId, payload, idempotencyKey) {
         items: payload.items.map((i) => ({ productId: i.productId, qty: i.quantity })),
         payments: [{ method: payload.paymentMethod === "upi" ? "UPI" : "CASH", amount }],
         finance: { type: "NONE" },
+        ...(payload.withoutGst && { withoutGst: true }),
         note: "Created from the WhatsApp Assistant",
       },
       idempotencyKey

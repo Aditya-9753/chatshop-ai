@@ -120,8 +120,8 @@ const needKey = (req) => {
 
 const checkId = (req, res, next) => (/^[a-f\d]{24}$/i.test(req.params.id) ? next() : next(new AppError(400, "Invalid id")));
 
-// Only shop owners have a ChatShop plan (staff and admins don't)
-const shopOwner = (req, res, next) => (req.user?.role === "user" ? next() : next(new AppError(403, "Only a shop owner has a ChatShop plan")));
+// Only shop owners have a Converzi plan (staff and admins don't)
+const shopOwner = (req, res, next) => (req.user?.role === "user" ? next() : next(new AppError(403, "Only a shop owner has a Converzi plan")));
 
 // One error shape: { success: false, message, errors[], code? }
 // eslint-disable-next-line no-unused-vars

@@ -29,8 +29,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const rupee = (r) => Math.round(r * 100);
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600 * 1000 + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
-// ChatShop AI as the supplier on platform invoices (only if not set yet)
-const SUPPLIER = { legalName: "ChatShop AI Pvt Ltd", gstin: "23AAACC1234A1Z5", stateCode: "23", address: "MP Nagar, Bhopal, Madhya Pradesh 462011", sac: "998314", invoicePrefix: "CSA" };
+// Converzi as the supplier on platform invoices (only if not set yet)
+const SUPPLIER = { legalName: "Converzi Pvt Ltd", gstin: "23AAACC1234A1Z5", stateCode: "23", address: "MP Nagar, Bhopal, Madhya Pradesh 462011", sac: "998314", invoicePrefix: "CSA" };
 
 // p(name, price ₹, HSN, GST %, stock, category) — stock is ignored for phones (counted from IMEIs)
 const p = (name, price, hsn, gstRatePct, stock, category, extra = {}) => ({ name, price, hsn, gstRatePct, stock, category, ...extra });
@@ -348,9 +348,9 @@ async function run() {
   if (!settings.billing?.gstin) {
     Object.assign(settings.billing, SUPPLIER);
     await settings.save();
-    log(`ChatShop supplier: ${SUPPLIER.legalName}, GSTIN ${SUPPLIER.gstin}`, true);
+    log(`Converzi supplier: ${SUPPLIER.legalName}, GSTIN ${SUPPLIER.gstin}`, true);
   } else {
-    log(`ChatShop supplier: GSTIN ${settings.billing.gstin} (already set, left as is)`, false);
+    log(`Converzi supplier: GSTIN ${settings.billing.gstin} (already set, left as is)`, false);
   }
 
   for (const shop of SHOPS) await seedShop(shop);

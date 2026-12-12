@@ -18,13 +18,13 @@ const TABS = [
   { value: "settings", label: "Settings", component: BillingSettings },
 ];
 
-// Super Admin only: what ChatShop AI bills shops for using the product
+// Super Admin only: what Converzi bills shops for using the product
 export default function AdminBilling() {
   const [tab, setTab] = useState("overview");
   const Section = TABS.find((t) => t.value === tab).component;
   return (
     <div>
-      <PageHeader title="Billing & revenue" description="ChatShop's own plans, invoices, payments and refunds. A shop's sales to its customers are never counted here. Only the Super Admin sees this." />
+      <PageHeader title="Billing & revenue" description="Converzi's own plans, invoices, payments and refunds. A shop's sales to its customers are never counted here. Only the Super Admin sees this." />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Billing sections" className="mb-6" />
       <Section />
     </div>

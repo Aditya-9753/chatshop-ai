@@ -7,7 +7,7 @@ const money = (paise) => esc(inr(paise));
 const day = (d) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "");
 
 /**
- * ChatShop AI's invoice (or credit note) to a shop, printed from the saved
+ * Converzi's invoice (or credit note) to a shop, printed from the saved
  * snapshot: the supplier, shop, lines and totals exactly as issued.
  * "Save as PDF" in the print dialog gives a PDF copy.
  */

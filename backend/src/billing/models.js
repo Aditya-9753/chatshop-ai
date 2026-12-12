@@ -2,9 +2,9 @@ const mongoose = require("mongoose");
 
 const { ObjectId, Mixed } = mongoose.Schema.Types;
 
-// Platform billing: what ChatShop AI charges shops for using the product.
+// Platform billing: what Converzi charges shops for using the product.
 // Kept apart from a shop's own sales (src/emi): a shop's sale is never
-// ChatShop revenue. Every amount is integer paise.
+// Converzi revenue. Every amount is integer paise.
 
 const Paise = (extra = {}) => ({
   type: Number,
@@ -169,7 +169,7 @@ platformInvoiceSchema.pre(["replaceOne", "deleteOne", "deleteMany", "findOneAndD
   immutable();
 });
 
-// Every attempt to pay ChatShop: a gateway order, or money the Super Admin
+// Every attempt to pay Converzi: a gateway order, or money the Super Admin
 // records by hand. CREATED -> CAPTURED | FAILED; REVIEW when the gateway
 // reports an amount we did not ask for.
 const platformPaymentSchema = new mongoose.Schema(

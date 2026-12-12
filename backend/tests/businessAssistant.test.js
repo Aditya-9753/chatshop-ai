@@ -73,11 +73,11 @@ async function link(shop, number) {
 }
 
 before(async () => {
-  app = await startApp("chatshop-test-business-assistant");
+  app = await startApp("converzi-test-business-assistant");
   Object.assign(process.env, {
     BUSINESS_ASSISTANT_PHONE_NUMBER_ID: ASSISTANT_NUMBER_ID,
     BUSINESS_ASSISTANT_ACCESS_TOKEN: "assistant-token",
-    BUSINESS_ASSISTANT_OTP_TEMPLATE: "chatshop_otp",
+    BUSINESS_ASSISTANT_OTP_TEMPLATE: "converzi_otp",
     BUSINESS_ASSISTANT_VERIFY_TOKEN: "assistant-verify",
   });
   User = require("../src/models/User.model");
@@ -224,7 +224,11 @@ test("reads: inventory questions use real data and the reply is sent", async () 
 test("writes: stock update waits for confirmation, runs once, and is audited", async () => {
   await link(shopA, OWNER_NUMBER);
   const shirt = await Product.create({ userId: shopA.user.id, name: "Blue Shirt", price: 500, stock: 25 });
-  ai_(call("search_products", { query: "blue shirt" }), (req) => call("update_stock", { productId: lastToolOutput(req).matches[0].id, newStock: 40 }));
+  ai_(
+    call("search_products", { query: "blue shirt" }),
+    (req) => call("update_stock", { productId: lastToolOutput(req).matches[0].id, newStock: 40 }),
+    say_("NOTHING_LEFT")
+  );
   await say("Blue shirt ka stock 25 se 40 kar do");
 
   const question = last();
@@ -232,16 +236,60 @@ test("writes: stock update waits for confirmation, runs once, and is audited", a
   assert.equal(question.buttons.length, 2);
   assert.equal((await Product.findById(shirt._id)).stock, 25, "nothing changes before confirmation");
 
+  const before = sent.length;
   await say("Haan");
   assert.match(last().text, /40/);
   assert.equal((await Product.findById(shirt._id)).stock, 40);
-  assert.equal(aiRequests.length, 2, "the confirmation never reached the AI");
+  // The yes itself is decided by the backend; the AI is only asked afterwards
+  // whether a step is left, and "nothing left" sends nothing more
+  assert.equal(aiRequests.length, 3);
+  assert.match(aiRequests[2].messages.at(-1).content[0].text, /confirmed and this is done/);
+  assert.equal(sent.length, before + 1, "only the outcome is sent");
 
   // Tapping the old button again does nothing
   await tap(question.buttons[0].id);
   assert.match(last().text, /pehle hi ho chuka/);
   const audit = await models.AssistantAuditLog.findOne({ userId: shopA.user.id, action: "update_stock" });
   assert.deepEqual([audit.beforeData.stock, audit.afterData.stock], [25, 40]);
+});
+
+test("multi-step: after the new customer is confirmed the assistant goes on to the bill", async () => {
+  await link(shopA, OWNER_NUMBER);
+  const bottle = await Product.create({ userId: shopA.user.id, name: "Crystal Bottle", price: 189, stock: 10 });
+  ai_(
+    call("search_customers", { query: "Anjali" }),
+    call("add_customer", { name: "Anjali Gupta" }),
+    // after "Haan": the follow-up finds the new customer and prepares the bill
+    call("search_customers", { query: "Anjali" }),
+    (req) => call("create_bill", { customerId: lastToolOutput(req).matches[0].id, items: [{ productId: String(bottle._id), quantity: 2 }], withoutGst: true })
+  );
+  await say("Anjali ke naam 2 crystal bottle ka bill bana do bina gst");
+  assert.match(last().text, /New customer[\s\S]*Anjali Gupta/);
+
+  await say("Haan");
+  const billQuestion = last();
+  assert.match(billQuestion.text, /Bill summary[\s\S]*Anjali Gupta[\s\S]*Crystal Bottle × 2 = ₹378/);
+  assert.match(billQuestion.text, /without GST/);
+  assert.equal(billQuestion.buttons.length, 2);
+});
+
+test("customers: list_customers totals come from real orders, not stored counters", async () => {
+  await link(shopA, OWNER_NUMBER);
+  const Customer = require("../src/models/Customer.model");
+  const Order = require("../src/models/Order.model");
+  const rich = await Customer.create({ userId: shopA.user.id, name: "Vikas Singh", phone: "+919876566666", platform: "whatsapp", totalSpent: 5, totalOrders: 9 });
+  await Customer.create({ userId: shopA.user.id, name: "Quiet Person", phone: "+919876500000", platform: "whatsapp" });
+  const order = (total, extra = {}) =>
+    Order.create({ userId: shopA.user.id, customerId: rich._id, orderNumber: `T${Math.random().toString().slice(2, 8)}`, items: [{ name: "x", quantity: 1, price: total }], subtotal: total, total, platform: "whatsapp", paymentStatus: "paid", ...extra });
+  await order(1000);
+  await order(500, { paymentStatus: "pending" });
+  await order(9999, { status: "cancelled" });
+
+  ai_(call("list_customers", {}), say_("ok"));
+  await say("sabhi customers bhejo kisne kitna kharida");
+  const output = lastToolOutput(aiRequests[1]);
+  assert.equal(output.totalCustomers, 2);
+  assert.deepEqual([output.customers[0].name, output.customers[0].orders, output.customers[0].totalPurchased, output.customers[0].unpaid], ["Vikas Singh", 2, 1500, 500]);
 });
 
 test("writes: a bare 'yes' after another question confirms nothing; expired actions don't run", async () => {

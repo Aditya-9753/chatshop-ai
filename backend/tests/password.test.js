@@ -11,7 +11,7 @@ let sentEmails = [];
 const tokenFromEmail = (email) => email.html.match(/reset-password\/([a-f0-9]{64})/)[1];
 
 before(async () => {
-  app = await startApp("chatshop-test-password");
+  app = await startApp("converzi-test-password");
   User = require("../src/models/User.model");
   authService = require("../src/services/auth.service");
   stub(authService, "sendEmail", async (options) => {

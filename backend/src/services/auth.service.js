@@ -306,7 +306,7 @@ class AuthService {
     try {
       delivery = await this.sendEmail({
         to: claimed.email,
-        subject: "Verify Your Email - ChatShop AI",
+        subject: "Verify Your Email - Converzi",
         text: `Verify your email using this link: ${verificationUrl}\n\nIf you cannot use the link, enter this 6-digit code in the app: ${code}\n\nThe code expires in 5 minutes and can be used up to 5 times. The link expires in 24 hours.`,
         html: `
           <h1>Verify your email</h1>
@@ -453,7 +453,7 @@ class AuthService {
     try {
       await this.sendEmail({
         to: user.email,
-        subject: "Reset your password - ChatShop AI",
+        subject: "Reset your password - Converzi",
         html: `
           <h1>Password Reset Request</h1>
           <p>Hi ${user.name},</p>
@@ -462,7 +462,7 @@ class AuthService {
           <p>Or copy this link: ${resetUrl}</p>
           <p>This link will expire in 1 hour and can be used once.</p>
           <p>If you didn't request this, you can ignore this email.</p>
-          <p>Best regards,<br>ChatShop AI Team</p>
+          <p>Best regards,<br>Converzi Team</p>
         `,
       });
     } catch (error) {

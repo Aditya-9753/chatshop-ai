@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-// WhatsApp AI Business Assistant: a shop owner messages ChatShop's own
+// WhatsApp AI Business Assistant: a shop owner messages Converzi's own
 // WhatsApp number to run their shop. Everything here is kept apart from the
 // customer inbox (Conversation / Message / Customer): different collections,
 // webhook, services and dashboard screens.
@@ -10,7 +10,7 @@ const ObjectId = Schema.Types.ObjectId;
 
 const OPERATION_GROUPS = ["inventory", "sales", "billing", "orders", "customers", "reports"];
 
-// The owner's verified WhatsApp number, linked to their ChatShop account
+// The owner's verified WhatsApp number, linked to their Converzi account
 const connectionSchema = new Schema(
   {
     userId: { type: ObjectId, ref: "User", required: true, unique: true },

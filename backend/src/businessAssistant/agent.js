@@ -13,7 +13,10 @@ const isUserFacing = (error) => error instanceof ToolError || error instanceof Z
 // back to the model; the first write tool stops the loop and turns into a
 // confirmation question built by the backend (not the model).
 
-const MAX_ROUNDS = 6;
+const MAX_ROUNDS = 8;
+// After a confirmed change the agent is asked to finish the rest of the
+// owner's request; it answers this when nothing is left
+const NOTHING_LEFT = "NOTHING_LEFT";
 const HISTORY = 12;
 
 const HINGLISH = /\b(hai|hain|kar|karo|kardo|ka|ki|ke|kya|kitna|kitni|kitne|batao|bhejo|mere|mera|aaj|kal|wala|wali|abhi|naya|nayi|bana|banao|dikhao|sab|saare|bacha|bachi)\b/i;
@@ -43,7 +46,7 @@ function systemPrompt({ shopName, language, readOnly, groupsOff }) {
     hinglish: "Reply in Hinglish (Hindi in Roman script, mixed with English words), the way Indian shopkeepers text.",
     hindi: "Reply in Hindi (Devanagari script).",
   }[language];
-  return `You are the ChatShop AI business assistant on WhatsApp for the shop "${shopName}". You talk only with the shop's owner, whose number is verified. Today is ${today} (India time).
+  return `You are the Converzi business assistant on WhatsApp for the shop "${shopName}". You talk only with the shop's owner, whose number is verified. Today is ${today} (India time).
 
 ${languageRule} Keep replies short and easy to read on a phone: plain text, short lines, no markdown headings or tables. Use ₹ for money with Indian digit grouping (₹1,25,000).
 
@@ -51,8 +54,11 @@ How to work:
 - Always use tools for shop data (stock, prices, sales, orders, customers, bills). Never answer from memory or make numbers up.
 - Before changing a product, customer or order, find it with a search tool and use the id from the result. If several match, list them briefly and ask which one. If none match, say so.
 - Never invent prices, purchase prices, stock quantities or SKUs. If the owner hasn't given a required value, ask for it.
-- Changes (stock, price, new product, customer, order status, bills) go through the write tools. They don't change anything themselves: ChatShop shows the owner a summary to confirm. Never say a change is done unless a tool result says so.
+- Changes (stock, price, new product, customer, order status, bills) go through the write tools. They don't change anything themselves: Converzi shows the owner a summary to confirm. Never say a change is done unless a tool result says so.
 - Make one change at a time. For a list of stock changes (e.g. from a photo of a handwritten list) use bulk_update_stock.
+- A request that needs several steps (e.g. "bill bana do" for a customer who isn't saved yet): do the lookups, then call the first write tool. After the owner confirms it, you'll be asked to continue: then do the next step (e.g. create_bill with the new customer's id from search_customers) without asking again for what the owner already told you.
+- Bills: search the customer (search_customers) and the products (search_products), then call create_bill in the same turn. If the customer isn't found, call add_customer with the name (and phone if given). "Bina GST" / "without GST" / "non-GST" → create_bill with withoutGst true. The PDF is sent by itself after the owner confirms; to resend one later use send_bill_pdf.
+- Customers: for "all customers", "top customers", "kisne kitna kharida", "kiske paise baaki hain" use list_customers (sort top_buyers / recent / unpaid). Use search_customers for one person; then customer_history for their orders. Report totalPurchased and orders exactly as the tools give them, and mention how many customers there are in total if you only show some.
 - Photos: describe only what you can actually see (product type, colour, visible brand or text). For a stock list photo, read each line carefully and match names to products with search tools.
 - For sales questions use sales_summary. Profit needs cost prices; if they are missing say so instead of treating revenue as profit.
 - If asked to delete something, change business settings or do something risky, call the matching tool: it explains that this must be done in the dashboard.
@@ -90,7 +96,7 @@ const errorText = (error) =>
  * Returns { reply, buttons?, toolsUsed, intent, actionId? }
  */
 async function respond(ctx, input) {
-  const language = languageFor(ctx.connection, input.text);
+  const language = languageFor(ctx.connection, input.languageText || input.text);
   const groupsOff = Object.entries(ctx.connection.allowedOperations || {})
     .filter(([, on]) => on === false)
     .map(([g]) => g);
@@ -166,4 +172,23 @@ async function respond(ctx, input) {
   return { reply: "Ye request thodi complicated ho gayi. Kya aap ise chhote steps mein bata sakte hain?", toolsUsed, intent: toolsUsed[0] || "chat" };
 }
 
-module.exports = { respond, languageFor, systemPrompt };
+/**
+ * After the owner confirmed a change: finish whatever is left of their
+ * request (e.g. make the bill once the new customer is saved). Returns null
+ * when nothing is left.
+ */
+async function continueAfter(ctx, { outcomeMessage, messageId, languageText }) {
+  const answer = await respond(ctx, {
+    text:
+      `[Converzi: the owner confirmed and this is done: "${outcomeMessage}"]
+` +
+      `If my earlier request still has a step left (for example the bill after adding the customer), do that step now. ` +
+      `If nothing is left, reply with exactly ${NOTHING_LEFT}.`,
+    messageId,
+    languageText,
+  });
+  if (!answer.actionId && (!answer.reply || answer.reply.includes(NOTHING_LEFT))) return null;
+  return answer;
+}
+
+module.exports = { respond, continueAfter, languageFor, systemPrompt, NOTHING_LEFT };

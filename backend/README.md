@@ -1,4 +1,4 @@
-# ChatShop AI - Backend API
+# Converzi - Backend API
 
 Complete backend API for WhatsApp and Instagram automation platform with CRM functionality.
 
@@ -262,7 +262,7 @@ Email verification uses the configured SMTP account and provides both a one-time
 
 When the server starts for the first time, a default admin account is created:
 
-- **Email:** admin@chatshopai.com
+- **Email:** admin@converzi.com
 - **Password:** Admin@123456
 
 **⚠️ Important:** Change the admin password immediately after first login!
@@ -323,7 +323,7 @@ backend/
 
 ## Support
 
-For issues or questions, contact: support@chatshopai.com
+For issues or questions, contact: support@converzi.com
 
 ## License
 

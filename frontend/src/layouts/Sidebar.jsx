@@ -36,7 +36,7 @@ function WorkspaceSwitcher({ collapsed }) {
   const name = staff
     ? tenant?.name || "Shop"
     : user?.businessInfo?.businessName || `${user?.name?.split(" ")[0] || "My"}'s shop`;
-  const subtitle = staff ? roles.map((r) => r.label).join(", ") || "Staff" : "ChatShop AI";
+  const subtitle = staff ? roles.map((r) => r.label).join(", ") || "Staff" : "Converzi";
 
   return (
     <DropdownMenu>

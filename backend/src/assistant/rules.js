@@ -48,7 +48,7 @@ const INTENTS = [
   ["trial", /\b(trial|free|muft|demo|try|test)\b/i],
   ["billing", /\b(emi|gst|invoices?|bills?|billing|imei|udhaar|udhar|khata|pay later|credit|kist|installments?|staff|cashier|accountant|counter sale)\b/i],
   ["features", /(kya kya|kya kar|kya kr|features?|what can|can i do|use kar|use kr|kaam|benefit|fayda|faida|help me with|kaise madad|what does it do|offer)/i],
-  ["about", /(chatshop kya|what is chatshop|about chatshop|ye kya hai|yeh kya hai|kya hai ye|kya hai yeh|tell me about|batao.*(product|chatshop)|product kya|explain)/i],
+  ["about", /(converzi kya|what is converzi|about converzi|ye kya hai|yeh kya hai|kya hai ye|kya hai yeh|tell me about|batao.*(product|converzi)|product kya|explain)/i],
   ["setup", /(setup|set up|start|shuru|kaise lu|kaise le|connect|jod|install|signup|sign up|register|account|kaise use)/i],
   ["channels", /(whatsapp|instagram|insta|facebook|messenger|channel)/i],
   ["ai", /\b(ai|auto ?reply|automatic|bot|chatbot)\b/i],
@@ -65,27 +65,27 @@ const planLines = (facts) => facts.plans.map((p) => `• ${p.name}: ${p.price}${
 
 const REPLIES = {
   intro: {
-    hi: (n) => `Namaste ${n} ji! 🙏 Main ChatShop AI hoon. Main aapko ChatShop ke features, plans aur shuru karne ka tarika samjha sakta hoon. Aapka business kis cheez ka hai: mobile, kirana, garments, cement ya kuch aur?`,
-    en: (n) => `Hi ${n}! 👋 I'm ChatShop AI. I can walk you through what ChatShop does, the plans, and how to get started. What kind of shop do you run: mobiles, grocery, garments, building material or something else?`,
+    hi: (n) => `Namaste ${n} ji! 🙏 Main Converzi hoon. Main aapko Converzi ke features, plans aur shuru karne ka tarika samjha sakta hoon. Aapka business kis cheez ka hai: mobile, kirana, garments, cement ya kuch aur?`,
+    en: (n) => `Hi ${n}! 👋 I'm Converzi. I can walk you through what Converzi does, the plans, and how to get started. What kind of shop do you run: mobiles, grocery, garments, building material or something else?`,
   },
   greeting: {
-    hi: (n) => `Namaste${n ? ` ${n} ji` : ""}! 🙏 Main ChatShop AI hoon. Aap mujhse ChatShop ke features, price, free trial ya setup ke baare me pooch sakte hain.${n ? "" : " Aapka naam kya hai?"}`,
-    en: (n) => `Hi${n ? ` ${n}` : ""}! 👋 I'm ChatShop AI. Ask me about ChatShop's features, pricing, the free trial or setup.${n ? "" : " May I know your name?"}`,
+    hi: (n) => `Namaste${n ? ` ${n} ji` : ""}! 🙏 Main Converzi hoon. Aap mujhse Converzi ke features, price, free trial ya setup ke baare me pooch sakte hain.${n ? "" : " Aapka naam kya hai?"}`,
+    en: (n) => `Hi${n ? ` ${n}` : ""}! 👋 I'm Converzi. Ask me about Converzi's features, pricing, the free trial or setup.${n ? "" : " May I know your name?"}`,
   },
   who: {
-    hi: () => "Main ChatShop AI hoon, ChatShop ka assistant. Main aapko batata hoon ki ChatShop aapki dukaan ke liye kya kar sakta hai, plans kitne ke hain aur kaise shuru karein.",
-    en: () => "I'm ChatShop AI, ChatShop's assistant. I can tell you what ChatShop can do for your shop, what it costs and how to start.",
+    hi: () => "Main Converzi hoon, Converzi ka assistant. Main aapko batata hoon ki Converzi aapki dukaan ke liye kya kar sakta hai, plans kitne ke hain aur kaise shuru karein.",
+    en: () => "I'm Converzi, Converzi's assistant. I can tell you what Converzi can do for your shop, what it costs and how to start.",
   },
   about: {
     hi: () =>
-      "ChatShop AI dukaanon ke liye ek software hai jisme WhatsApp, Instagram aur Facebook ke saare customer messages ek hi inbox me aate hain. Wahin se aap orders, customers, products aur GST bills sambhal sakte hain, aur chahein to EMI aur udhaar (pay later) ka hisaab bhi. 14 din free trial hai, card ki zarurat nahi.",
+      "Converzi dukaanon ke liye ek software hai jisme WhatsApp, Instagram aur Facebook ke saare customer messages ek hi inbox me aate hain. Wahin se aap orders, customers, products aur GST bills sambhal sakte hain, aur chahein to EMI aur udhaar (pay later) ka hisaab bhi. 14 din free trial hai, card ki zarurat nahi.",
     en: () =>
-      "ChatShop AI is software for shops that brings every WhatsApp, Instagram and Facebook customer message into one inbox. From there you manage orders, customers, products and GST invoices, plus EMI and pay-later (udhaar) if you need them. There's a 14-day free trial, no card needed.",
+      "Converzi is software for shops that brings every WhatsApp, Instagram and Facebook customer message into one inbox. From there you manage orders, customers, products and GST invoices, plus EMI and pay-later (udhaar) if you need them. There's a 14-day free trial, no card needed.",
   },
   features: {
     hi: () =>
       [
-        "ChatShop se aap ye sab kar sakte hain:",
+        "Converzi se aap ye sab kar sakte hain:",
         "• WhatsApp, Instagram, Facebook ke messages ek inbox me, quick replies aur broadcast ke saath",
         "• Customers, products aur stock ka record, low-stock alert",
         "• Chat se ya counter se order, aur printable GST invoice (CGST/SGST/IGST)",
@@ -95,7 +95,7 @@ const REPLIES = {
       ].join("\n"),
     en: () =>
       [
-        "With ChatShop you can:",
+        "With Converzi you can:",
         "• Reply to WhatsApp, Instagram and Facebook messages from one inbox, with quick replies and broadcasts",
         "• Keep customers, products and stock in one place, with low-stock alerts",
         "• Take orders in chat or at the counter and print GST invoices (CGST/SGST/IGST)",
@@ -114,9 +114,9 @@ const REPLIES = {
   },
   billing: {
     hi: () =>
-      "ChatShop me EMI & Billing hai: GST tax invoice (CGST/SGST ya IGST), counter sale, mobile ke liye IMEI se stock, Shop EMI (schedule, late fee, WhatsApp reminder) aur udhaar/pay later (due date ke saath, baad me payment lo, reminder bhejo). Cashier, Accountant jaise staff roles bhi hain. Ise dukaan ka owner chalu karta hai aur ChatShop team approve karti hai.",
+      "Converzi me EMI & Billing hai: GST tax invoice (CGST/SGST ya IGST), counter sale, mobile ke liye IMEI se stock, Shop EMI (schedule, late fee, WhatsApp reminder) aur udhaar/pay later (due date ke saath, baad me payment lo, reminder bhejo). Cashier, Accountant jaise staff roles bhi hain. Ise dukaan ka owner chalu karta hai aur Converzi team approve karti hai.",
     en: () =>
-      "ChatShop has EMI & Billing: GST tax invoices (CGST/SGST or IGST), counter sales, IMEI stock for phones, Shop EMI (schedule, late fees, WhatsApp reminders) and pay-later sales (due date, collect later, send reminders). Staff roles like cashier and accountant are included. The shop owner turns it on and the ChatShop team approves it.",
+      "Converzi has EMI & Billing: GST tax invoices (CGST/SGST or IGST), counter sales, IMEI stock for phones, Shop EMI (schedule, late fees, WhatsApp reminders) and pay-later sales (due date, collect later, send reminders). Staff roles like cashier and accountant are included. The shop owner turns it on and the Converzi team approves it.",
   },
   setup: {
     hi: () =>
@@ -149,8 +149,8 @@ const REPLIES = {
     en: (n) => `You're welcome${n ? `, ${n}` : ""}! 😊 Anything else I can help with?`,
   },
   unknown: {
-    hi: () => "Ye main abhi sahi se nahi bata paunga. Aap mujhse pooch sakte hain: ChatShop kya hai, isse kya kya kar sakte hain, price kitna hai, free trial, ya setup kaise karein.",
-    en: () => "I'm not sure about that one. You can ask me what ChatShop is, what you can do with it, pricing, the free trial, or how to set it up.",
+    hi: () => "Ye main abhi sahi se nahi bata paunga. Aap mujhse pooch sakte hain: Converzi kya hai, isse kya kya kar sakte hain, price kitna hai, free trial, ya setup kaise karein.",
+    en: () => "I'm not sure about that one. You can ask me what Converzi is, what you can do with it, pricing, the free trial, or how to set it up.",
   },
 };
 
@@ -181,7 +181,7 @@ function reply(history, facts) {
   // Just introduced themselves: greet by name (and their trade, if they said it)
   if (newName && (!intent || intent === "greeting")) {
     if (!trade) return REPLIES.intro[lang](newName);
-    const hello = lang === "hi" ? `Namaste ${newName} ji! 🙏 Main ChatShop AI hoon.` : `Hi ${newName}! 👋 I'm ChatShop AI.`;
+    const hello = lang === "hi" ? `Namaste ${newName} ji! 🙏 Main Converzi hoon.` : `Hi ${newName}! 👋 I'm Converzi.`;
     return `${hello}\n${trade[lang]} ${tryIt}`;
   }
   if (trade && !intent) return `${trade[lang]} ${tryIt}`;
@@ -201,7 +201,7 @@ function reply(history, facts) {
   let answer = (REPLIES[intent] || REPLIES.unknown)[lang](name, facts);
   // Their trade is known: say what fits it instead of asking for it
   if (trade && intent === "features") answer = answer.split("\n").slice(0, -1).concat(trade[lang]).join("\n");
-  const opener = newName ? (lang === "hi" ? `Namaste ${newName} ji! 🙏 Main ChatShop AI hoon.\n` : `Hi ${newName}! 👋 I'm ChatShop AI.\n`) : "";
+  const opener = newName ? (lang === "hi" ? `Namaste ${newName} ji! 🙏 Main Converzi hoon.\n` : `Hi ${newName}! 👋 I'm Converzi.\n`) : "";
   return opener + answer;
 }
 

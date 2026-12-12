@@ -66,10 +66,10 @@ const Login = () => {
   return (
     <AuthLayout
       title="Welcome back"
-      description="Log in to your ChatShop workspace."
+      description="Log in to your Converzi workspace."
       footer={
         <>
-          New to ChatShop?{" "}
+          New to Converzi?{" "}
           <Link to="/register" className="font-medium text-accent hover:underline">
             Create an account
           </Link>

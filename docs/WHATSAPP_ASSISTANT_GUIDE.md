@@ -1,6 +1,6 @@
 # WhatsApp AI Business Assistant: How It Works and How to Switch It On
 
-The WhatsApp Assistant lets a shop owner run their shop by chatting with **ChatShop's own WhatsApp number**. They can ask about stock and sales, update inventory, make bills and get PDF reports, using text, photos or voice notes in Hindi, English or Hinglish.
+The WhatsApp Assistant lets a shop owner run their shop by chatting with **Converzi's own WhatsApp number**. They can ask about stock and sales, update inventory, make bills and get PDF reports, using text, photos or voice notes in Hindi, English or Hinglish.
 
 > Where to find it: **Dashboard → Inbox → WhatsApp Assistant** (tabs: Setup, Requests, Changes & links)
 
@@ -21,12 +21,12 @@ The WhatsApp Assistant lets a shop owner run their shop by chatting with **ChatS
 
 ## 1. The big picture
 
-There are **two different WhatsApp features** in ChatShop. Don't mix them up:
+There are **two different WhatsApp features** in Converzi. Don't mix them up:
 
 | | Customer channels | WhatsApp Assistant (this guide) |
 |---|---|---|
 | Who chats | The shop's **customers** | The **shop owner** |
-| Which number | The **shop's** own WhatsApp Business number | **ChatShop's** one shared Assistant number |
+| Which number | The **shop's** own WhatsApp Business number | **Converzi's** one shared Assistant number |
 | Purpose | Answer customers, take orders | Run the shop: stock, sales, bills, reports |
 | Where in dashboard | Inbox → Messages, Settings → Integrations | Inbox → WhatsApp Assistant |
 | Data | Customer inbox (Conversation, Message) | Separate collections (assistant*) |
@@ -34,7 +34,7 @@ There are **two different WhatsApp features** in ChatShop. Don't mix them up:
 ```mermaid
 flowchart LR
     Owner["📱 Shop owner<br/>(verified number)"] -- "Aaj kitni sale hui?" --> WA["WhatsApp<br/>(Meta Cloud API)"]
-    WA -- "webhook" --> API["ChatShop backend<br/>/api/assistant-whatsapp/webhook"]
+    WA -- "webhook" --> API["Converzi backend<br/>/api/assistant-whatsapp/webhook"]
     API --> AI["AI model<br/>(Claude or Gemini)"]
     AI -- "calls tools" --> Tools["Shop tools<br/>stock · sales · bills · orders · customers"]
     Tools --> DB[("MongoDB<br/>this shop's data only")]
@@ -47,13 +47,13 @@ flowchart LR
 
 ## 2. Linking the owner's number (OTP)
 
-Before the assistant answers anyone, the owner must prove two things: that they own the **ChatShop account** (they're signed in to the dashboard) and that they own the **phone** (they receive the code).
+Before the assistant answers anyone, the owner must prove two things: that they own the **Converzi account** (they're signed in to the dashboard) and that they own the **phone** (they receive the code).
 
 ```mermaid
 sequenceDiagram
     actor Owner
     participant Dash as Dashboard (Setup tab)
-    participant API as ChatShop backend
+    participant API as Converzi backend
     participant Meta as WhatsApp (Meta)
     participant Phone as Owner's phone
 
@@ -62,13 +62,13 @@ sequenceDiagram
     API->>API: Check number not linked to another shop<br/>Check 60s cooldown, max 5 codes/hour
     API->>API: Make 6-digit code, store only its hash (5 min expiry)
     API->>Meta: Send approved OTP template
-    Meta->>Phone: "Your ChatShop code is 482913"
+    Meta->>Phone: "Your Converzi code is 482913"
     Owner->>Dash: Type 482913, click "Verify and link"
     Dash->>API: POST /business-assistant/link/verify
     API->>API: Compare hash (max 5 tries)
     API-->>Dash: ✅ Linked
     API->>Meta: Welcome message
-    Meta->>Phone: "✅ Your number is linked to ChatShop…"
+    Meta->>Phone: "✅ Your number is linked to Converzi…"
 ```
 
 After this, messages from that number act **only on that owner's shop**. A number can be linked to only one shop at a time. Unlinking (Setup tab) stops it immediately.
@@ -136,7 +136,7 @@ sequenceDiagram
 
 ## 5. Making a change (write + confirmation)
 
-**Nothing changes until the owner confirms.** The AI only *prepares* a change. ChatShop shows the exact summary (built by the backend, not written by the AI) with buttons.
+**Nothing changes until the owner confirms.** The AI only *prepares* a change. Converzi shows the exact summary (built by the backend, not written by the AI) with buttons.
 
 ```mermaid
 sequenceDiagram
@@ -279,8 +279,8 @@ The token on the API Setup page expires in 24 hours. Use a system user instead:
 
 ### Step 4: OTP template
 - [ ] **WhatsApp Manager → Message templates → Create** → category **Authentication** → **Copy code** button.
-- [ ] Name it e.g. `chatshop_otp`, language English (`en`).
-- [ ] Once **Approved**: `BUSINESS_ASSISTANT_OTP_TEMPLATE=chatshop_otp`, `BUSINESS_ASSISTANT_OTP_TEMPLATE_LANG=en`.
+- [ ] Name it e.g. `converzi_otp`, language English (`en`).
+- [ ] Once **Approved**: `BUSINESS_ASSISTANT_OTP_TEMPLATE=converzi_otp`, `BUSINESS_ASSISTANT_OTP_TEMPLATE_LANG=en`.
 
 ### Step 5: Public URL
 - [ ] Locally: run `ngrok http 5000` and copy the `https://…` URL → `PUBLIC_BASE_URL`.
@@ -299,7 +299,7 @@ BUSINESS_ASSISTANT_WABA_ID=9876543210
 BUSINESS_ASSISTANT_ACCESS_TOKEN=EAAG...
 BUSINESS_ASSISTANT_DISPLAY_NUMBER=+91 90000 12345
 BUSINESS_ASSISTANT_VERIFY_TOKEN=any-random-text-you-choose
-BUSINESS_ASSISTANT_OTP_TEMPLATE=chatshop_otp
+BUSINESS_ASSISTANT_OTP_TEMPLATE=converzi_otp
 BUSINESS_ASSISTANT_OTP_TEMPLATE_LANG=en
 
 # AI: Gemini alone is enough (and needed for voice notes)
@@ -339,7 +339,7 @@ TOKEN_ENCRYPTION_KEY=...
 - [ ] Verify token: same text as `BUSINESS_ASSISTANT_VERIFY_TOKEN`.
 - [ ] **Verify and save**, then **Subscribe** to the **messages** field.
 
-> **Same Meta app as the shops' customer WhatsApp?** Meta allows only one WhatsApp webhook URL per app. In that case keep `<PUBLIC_BASE_URL>/api/whatsapp/webhook`: ChatShop recognises the Assistant number and routes its messages to the assistant automatically.
+> **Same Meta app as the shops' customer WhatsApp?** Meta allows only one WhatsApp webhook URL per app. In that case keep `<PUBLIC_BASE_URL>/api/whatsapp/webhook`: Converzi recognises the Assistant number and routes its messages to the assistant automatically.
 
 ### Step 9: Link your number
 - [ ] Dashboard → **Inbox → WhatsApp Assistant → Setup** → enter your number → **Send code** → type the code → **Verify and link**.

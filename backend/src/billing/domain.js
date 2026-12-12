@@ -67,7 +67,7 @@ function purchasePeriod(subscription = {}, plan, now = new Date()) {
  * Lines and totals of a platform invoice.
  *  lines: [{ kind, description, qty, unitPricePaise, discountPaise, ... }]
  *  tax: { gstRegistered, gstRatePct, pricesIncludeGst, supplierState, customerState }
- * Without a GSTIN ChatShop is not registered for GST and charges none.
+ * Without a GSTIN Converzi is not registered for GST and charges none.
  */
 function computeInvoice(lines, tax) {
   if (!Array.isArray(lines) || lines.length === 0) throw new BillingError(422, "Add at least one line");

@@ -58,7 +58,7 @@ const AdminLogin = () => {
         <div className="w-full max-w-sm">
           <div className="mb-6 flex items-center gap-2.5">
             <LogoMark />
-            <span className="text-sm font-semibold text-fg">ChatShop</span>
+            <span className="text-sm font-semibold text-fg">Converzi</span>
             <Badge tone="accent">
               <ShieldCheck className="h-3 w-3" /> Admin
             </Badge>

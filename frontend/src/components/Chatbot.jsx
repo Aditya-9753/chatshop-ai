@@ -5,8 +5,8 @@ import { LogoMark } from "./Logo";
 import { cn } from "./ui";
 import api from "../services/api.service";
 
-const GREETING = "Namaste! 🙏 Main ChatShop AI hoon. Aap apna naam bata sakte hain, ya poochiye ChatShop aapki dukaan ke liye kya kar sakta hai. (English bhi chalegi.)";
-const SUGGESTIONS = ["ChatShop kya hai?", "Isse main kya kya kar sakta hoon?", "Price kitna hai?", "Is there a free trial?"];
+const GREETING = "Namaste! 🙏 Main Converzi hoon. Aap apna naam bata sakte hain, ya poochiye Converzi aapki dukaan ke liye kya kar sakta hai. (English bhi chalegi.)";
+const SUGGESTIONS = ["Converzi kya hai?", "Isse main kya kya kar sakta hoon?", "Price kitna hai?", "Is there a free trial?"];
 const OFFLINE = "Abhi jawab nahi de pa raha. Thodi der baad try kijiye, ya /register par 14 din free try kijiye.";
 /**
  * Help widget on the landing page: a 56px floating button that opens a
@@ -28,7 +28,7 @@ export default function Chatbot() {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // The server answers (ChatShop AI, or built-in answers without an AI key);
+  // The server answers (Converzi, or built-in answers without an AI key);
   // it gets the whole chat so it remembers the visitor's name
   const ask = async (question) => {
     const value = question.trim();
@@ -53,14 +53,14 @@ export default function Chatbot() {
       {open && (
         <div
           role="dialog"
-          aria-label="ChatShop AI chat"
+          aria-label="Converzi chat"
           className="fixed inset-x-4 bottom-24 z-50 flex h-[min(560px,calc(100dvh-8rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-popover animate-slide-up sm:inset-x-auto sm:right-6 sm:w-[380px]"
           onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         >
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
             <LogoMark />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-fg">ChatShop AI</p>
+              <p className="text-sm font-semibold text-fg">Converzi</p>
               <p className="text-xs text-fg-muted">Hindi, Hinglish ya English me poochiye</p>
             </div>
             <button onClick={() => setOpen(false)} className="rounded-md p-1.5 text-fg-muted hover:bg-surface-2 hover:text-fg" aria-label="Close help">

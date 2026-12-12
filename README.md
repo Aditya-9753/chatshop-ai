@@ -218,7 +218,7 @@ npm run dev
 - **Frontend:** http://localhost:5174
 - **Backend API:** http://localhost:5000
 - **Default Admin** (one email, two passwords, at `/admin/login`):
-  - Email: `admin@chatshopai.com`
+  - Email: `admin@converzi.com`
   - Super Admin password: `Admin@12345`
   - Admin panel password: `Admin@123456`
 
@@ -294,7 +294,7 @@ Rules for new UI: use tokens and kit components only (no hex values, no `isDarkM
 
 ## 🛡️ Super admin panel
 
-Log in at `/admin/login` with `admin@chatshopai.com`. The password decides which panel opens:
+Log in at `/admin/login` with `admin@converzi.com`. The password decides which panel opens:
 
 | Password | Panel | Can do |
 |---|---|---|
@@ -319,10 +319,10 @@ Demo product photos: `npm run seed:images` in `backend` (credits in `backend/see
 
 ## 🧾 EMI & Billing
 
-Counter sales for phone shops: GST tax invoices, Shop EMI, collections and double-entry accounts. It lives inside ChatShop (sidebar → **EMI & Billing**, API under `/api/emi`):
+Counter sales for phone shops: GST tax invoices, Shop EMI, collections and double-entry accounts. It lives inside Converzi (sidebar → **EMI & Billing**, API under `/api/emi`):
 
-- The shop owner is the tenant. Customers and products are ChatShop's own, with KYC (PAN, documents, risk grade) and GST fields (HSN, rate, sold by IMEI) added.
-- Every sale is also a ChatShop order (`platform: "store"`), so Orders, Dashboard, Analytics and customer totals include it.
+- The shop owner is the tenant. Customers and products are Converzi's own, with KYC (PAN, documents, risk grade) and GST fields (HSN, rate, sold by IMEI) added.
+- Every sale is also a Converzi order (`platform: "store"`), so Orders, Dashboard, Analytics and customer totals include it.
 - **Orders taken in chat can be paid on EMI.** In Orders → New order, Payment has **EMI (Shop EMI)**. Picking it shows the store, the IMEI of each phone, the down payment, tenure and interest, verifies the customer's KYC (PAN) if needed, and shows the monthly EMI from the server's own check. Creating the order makes the GST invoice, the EMI contract with its schedule, and the order together; the order keeps its channel (WhatsApp/Instagram/Facebook), delivery address and notes, starts as Confirmed, shows "Shop EMI" and links to its invoice. Billed orders can be shipped from Orders but are cancelled from their invoice (Orders refuses to cancel, refund or delete them), so stock, the EMI and the accounts always stay in step. A plain order can't be marked EMI.
 - A walk-in customer's mobile is their WhatsApp contact: when they message the shop it lands on the same customer, and EMI reminders go out from the shop's WhatsApp and show in the inbox.
 - Staff (Store Admin, Cashier, Accountant, Collection agent) get their own logins from EMI & Billing → **Staff**. Each one lands on a **My work** dashboard for their role (a cashier: their sales today, EMI receipts and low stock; an agent: assigned customers, due today and overdue; an accountant: payments to settle, today's collections and this month's GST) and sees only their role's pages: Cashier — New sale, Invoices, EMI collections, Stock; Accountant — Invoices, Payments, Accounts & GST; Agent — EMI collections; Store Admin — every billing page for their store. Other pages don't open even from a typed URL, and the server checks every call. Maker-checker approvals cover high EMIs, late fee waivers, foreclosures and invoice cancellations.
@@ -424,19 +424,19 @@ VITE_API_URL=https://api.yourdomain.com/api
 
 ## 📲 Meta setup: WhatsApp, Instagram and Messenger
 
-Shops connect their own accounts in **Settings → Integrations → Social channels** using Meta's sign-in. Nobody types an access token. This section is for whoever runs the ChatShop server: it sets up the one Meta app that every shop signs in through.
+Shops connect their own accounts in **Settings → Integrations → Social channels** using Meta's sign-in. Nobody types an access token. This section is for whoever runs the Converzi server: it sets up the one Meta app that every shop signs in through.
 
 Meta renames dashboard menus from time to time. If a label below doesn't match, search the App Dashboard for the product name. The code calls Graph API **v23.0** by default; set `META_GRAPH_API_URL` to the newest version in Meta's changelog when you deploy.
 
 ### How each channel connects
 
-| Channel | Sign-in | What ChatShop stores (tokens encrypted) | Webhook |
+| Channel | Sign-in | What Converzi stores (tokens encrypted) | Webhook |
 |---|---|---|---|
 | WhatsApp | Embedded Signup (Meta JS SDK popup) | WABA ID, phone number ID, business ID, business integration system-user token (doesn't expire), 2-step PIN | `POST /api/whatsapp/webhook` |
 | Messenger | Facebook Login redirect, then the shop picks a Page | Page ID, Page access token (doesn't expire while the person keeps their Page role) | `POST /api/facebook/webhook` |
 | Instagram | Instagram Login redirect (Business or Creator accounts only) | Instagram professional account ID, 60-day token (renewed daily by a background job) | `POST /api/instagram/webhook` |
 
-Every webhook is checked against `X-Hub-Signature-256`, de-duplicated by Meta's message ID, and routed to the one shop that owns that number, Page or account. One Meta account can only be connected to one ChatShop shop at a time.
+Every webhook is checked against `X-Hub-Signature-256`, de-duplicated by Meta's message ID, and routed to the one shop that owns that number, Page or account. One Meta account can only be connected to one Converzi shop at a time.
 
 ### 1. Meta developer account and app
 
@@ -467,7 +467,7 @@ A channel's **Connect** button stays disabled, with a note, until its settings a
 1. **Facebook Login for Business → Configurations → Create configuration**, using the **WhatsApp Embedded Signup** template. Copy the **Configuration ID** → `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID`.
 2. **Facebook Login for Business → Settings**: turn on **Login with the JavaScript SDK** and add your dashboard's domain (e.g. `app.yourshop.com`) under **Allowed domains for the JavaScript SDK**. The SDK only runs on HTTPS pages (and `localhost`).
 3. **WhatsApp → Configuration → Webhook**: callback URL `<PUBLIC_BASE_URL>/api/whatsapp/webhook`, verify token `WHATSAPP_VERIFY_TOKEN`, then subscribe to **messages** (this field also carries sent / delivered / read / failed statuses).
-4. When a shop finishes the popup, ChatShop exchanges the code, checks the chosen phone number really belongs to the shared WhatsApp Business Account, subscribes the app to that account's webhooks and **registers the number** for the Cloud API with a random 6-digit two-step PIN (stored encrypted). If registration fails, the card shows **Action required** and **Check connection** retries it.
+4. When a shop finishes the popup, Converzi exchanges the code, checks the chosen phone number really belongs to the shared WhatsApp Business Account, subscribes the app to that account's webhooks and **registers the number** for the Cloud API with a random 6-digit two-step PIN (stored encrypted). If registration fails, the card shows **Action required** and **Check connection** retries it.
 5. **Templates**: shops create them in WhatsApp Manager. The inbox lists the approved ones and fills in body variables. Templates with media headers, header variables or dynamic URL buttons are listed as unsupported and must be sent from WhatsApp Manager.
 6. **Coexistence** (keep using the WhatsApp Business App on the phone): set `WHATSAPP_COEXISTENCE=true`. Meta decides eligibility (country, app version, account standing); ineligible numbers are refused inside Meta's popup. Importing the app's chat history and contacts is **not** implemented.
 
@@ -476,9 +476,9 @@ A channel's **Connect** button stays disabled, with a note, until its settings a
 ### 4. Messenger (Facebook Pages)
 
 1. **Facebook Login** (or Facebook Login for Business) **→ Settings → Valid OAuth Redirect URIs**: add `<PUBLIC_BASE_URL>/api/integrations/facebook/callback` exactly.
-2. Optional: create a Facebook Login for Business configuration with the permissions below and put its ID in `FACEBOOK_LOGIN_CONFIG_ID`. Without it, ChatShop requests the scopes directly.
-3. **Webhooks → Page**: callback URL `<PUBLIC_BASE_URL>/api/facebook/webhook`, verify token `FACEBOOK_VERIFY_TOKEN`, fields `messages`, `message_deliveries`, `message_reads`, `messaging_postbacks`, `message_echoes`. ChatShop subscribes each connected Page itself (`/{page-id}/subscribed_apps`).
-4. Permissions requested: `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `business_management`. If a shop unticks one of the first three, ChatShop says which one is missing. Only Pages where the person can manage messages can be picked.
+2. Optional: create a Facebook Login for Business configuration with the permissions below and put its ID in `FACEBOOK_LOGIN_CONFIG_ID`. Without it, Converzi requests the scopes directly.
+3. **Webhooks → Page**: callback URL `<PUBLIC_BASE_URL>/api/facebook/webhook`, verify token `FACEBOOK_VERIFY_TOKEN`, fields `messages`, `message_deliveries`, `message_reads`, `messaging_postbacks`, `message_echoes`. Converzi subscribes each connected Page itself (`/{page-id}/subscribed_apps`).
+4. Permissions requested: `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `business_management`. If a shop unticks one of the first three, Converzi says which one is missing. Only Pages where the person can manage messages can be picked.
 
 **Needs approval:** **Advanced Access** to all four permissions (App Review with a screencast) and **Business Verification**.
 
@@ -502,7 +502,7 @@ Instagram accounts connected earlier through a pasted Page token keep working; t
 | WhatsApp | 24 h after the customer's last message | Approved templates only (the inbox swaps the reply box for **Send a template**) |
 | Messenger, Instagram | 24 h | Nothing, unless **Human Agent** is approved: then up to 7 days, tagged `HUMAN_AGENT` (set `META_HUMAN_AGENT_TAG=true`) |
 
-ChatShop checks the window before calling Meta, so the shop sees why a reply can't go out instead of a raw Meta error. **Human Agent** is requested in App Review.
+Converzi checks the window before calling Meta, so the shop sees why a reply can't go out instead of a raw Meta error. **Human Agent** is requested in App Review.
 
 ### 7. Development vs. Live mode
 
@@ -538,7 +538,7 @@ The old paste-a-token endpoints (`POST /api/{whatsapp,instagram,facebook}/connec
 
 ## 🤖 WhatsApp AI Business Assistant
 
-Shop owners run their shop by messaging **ChatShop's own WhatsApp number**, in Hindi, English or Hinglish. They can send text, photos (a product, or a handwritten stock list) or voice notes. This is separate from the customer inbox: it has its own webhook, collections, page (**Inbox → WhatsApp Assistant**: Setup, Requests, Changes), and none of it appears in Messages.
+Shop owners run their shop by messaging **Converzi's own WhatsApp number**, in Hindi, English or Hinglish. They can send text, photos (a product, or a handwritten stock list) or voice notes. This is separate from the customer inbox: it has its own webhook, collections, page (**Inbox → WhatsApp Assistant**: Setup, Requests, Changes), and none of it appears in Messages.
 
 ### How it works
 
@@ -557,8 +557,8 @@ Code: `backend/src/businessAssistant/` (models, link.service, processor, agent, 
 ### Linking a number (OTP)
 
 1. The owner, signed in, enters their WhatsApp number in **Inbox → WhatsApp Assistant → Setup**.
-2. ChatShop sends a 6-digit code from the Assistant number using an approved **authentication template**.
-3. The owner types the code into the dashboard. Linking needs both the ChatShop login and the phone.
+2. Converzi sends a 6-digit code from the Assistant number using an approved **authentication template**.
+3. The owner types the code into the dashboard. Linking needs both the Converzi login and the phone.
 
 Codes are stored as an HMAC (never in plain text) and expire in 5 minutes. There are 5 attempts per code, a 60-second resend cooldown, at most 5 codes per number per hour, and a per-user API rate limit. A number can be verified for only one shop. Every send, failure, link and unlink is written to the assistant audit log.
 
@@ -595,16 +595,16 @@ Actions expire after 10 minutes. A new request replaces an older pending one. Se
 
 ### AI provider
 
-`BUSINESS_ASSISTANT_AI_PROVIDER` = `claude` or `gemini`, using the keys ChatShop already has (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`). Business logic only sees a neutral `turn({ system, messages, tools })` interface (`ai.js`). The model is set with `BUSINESS_ASSISTANT_MODEL` / `BUSINESS_ASSISTANT_GEMINI_MODEL`; the cost per message depends on the model you pick. The system prompt treats messages, photos, transcripts, names and tool results as data and tells the model to ignore instructions inside them. The real protection, though, is that tools only touch the verified shop and writes need the owner's confirmation.
+`BUSINESS_ASSISTANT_AI_PROVIDER` = `claude` or `gemini`, using the keys Converzi already has (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`). Business logic only sees a neutral `turn({ system, messages, tools })` interface (`ai.js`). The model is set with `BUSINESS_ASSISTANT_MODEL` / `BUSINESS_ASSISTANT_GEMINI_MODEL`; the cost per message depends on the model you pick. The system prompt treats messages, photos, transcripts, names and tool results as data and tells the model to ignore instructions inside them. The real protection, though, is that tools only touch the verified shop and writes need the owner's confirmation.
 
 ### Meta setup for the Assistant number
 
-1. **Number.** In a Meta app (it can be the one from "Meta setup" above), add a WhatsApp number for ChatShop itself under WhatsApp → API Setup. Copy the **Phone number ID** → `BUSINESS_ASSISTANT_PHONE_NUMBER_ID` and the **WhatsApp Business Account ID** → `BUSINESS_ASSISTANT_WABA_ID`. Set `BUSINESS_ASSISTANT_DISPLAY_NUMBER` to the number shown to owners.
+1. **Number.** In a Meta app (it can be the one from "Meta setup" above), add a WhatsApp number for Converzi itself under WhatsApp → API Setup. Copy the **Phone number ID** → `BUSINESS_ASSISTANT_PHONE_NUMBER_ID` and the **WhatsApp Business Account ID** → `BUSINESS_ASSISTANT_WABA_ID`. Set `BUSINESS_ASSISTANT_DISPLAY_NUMBER` to the number shown to owners.
 2. **Token.** In Business Settings → System users, create a system user, give it the WhatsApp account with full control, and generate a **permanent token** with `whatsapp_business_messaging` and `whatsapp_business_management`. Put it in `BUSINESS_ASSISTANT_ACCESS_TOKEN`; it never leaves the server.
 3. **Register** the number for the Cloud API (API Setup, or `POST /{phone-number-id}/register` with a 6-digit PIN).
 4. **Webhook.**
    - Separate Meta app: in its WhatsApp → Configuration, set the callback URL to `<PUBLIC_BASE_URL>/api/assistant-whatsapp/webhook` and the verify token to `BUSINESS_ASSISTANT_VERIFY_TOKEN`, subscribe to **messages**, and set `BUSINESS_ASSISTANT_APP_SECRET` to that app's secret.
-   - Same app as the shops' channels: Meta has one WhatsApp callback per app. Keep `/api/whatsapp/webhook`; ChatShop recognises the Assistant number's `phone_number_id` and hands those messages to the assistant before the customer inbox sees them. Make sure ChatShop's app is subscribed to the Assistant WABA (`POST /{waba-id}/subscribed_apps`).
+   - Same app as the shops' channels: Meta has one WhatsApp callback per app. Keep `/api/whatsapp/webhook`; Converzi recognises the Assistant number's `phone_number_id` and hands those messages to the assistant before the customer inbox sees them. Make sure Converzi's app is subscribed to the Assistant WABA (`POST /{waba-id}/subscribed_apps`).
 5. **OTP template.** In WhatsApp Manager → Message templates, create an **Authentication** template with the *Copy code* button (Meta supplies the text). Once it's approved, set `BUSINESS_ASSISTANT_OTP_TEMPLATE` to its name and `BUSINESS_ASSISTANT_OTP_TEMPLATE_LANG` to its language code.
 6. **Production.** The number needs a verified business (display name approved) and enough messaging limit for your shop owners. Business verification raises the limits. Free-form replies only work within 24 hours of the owner's last message, which is always true when answering them. Proactive messages (the 9 PM summary, the 10 AM low-stock alert) are sent only inside that window; sending them every day regardless would need approved utility templates, which aren't implemented.
 
@@ -628,7 +628,7 @@ Collections: `assistantconnections` (unique verified number), `assistantconversa
 
 - The background queue, the per-number rate limit and the "not linked" reply throttle live in memory on one server. Across several servers, route the webhook to one instance, or move them to Redis or a job queue.
 - Templates for proactive notifications, IMEI items, credit GST sales, deletions and business settings are dashboard-only.
-- Stock changes are recorded in the assistant audit log; ChatShop has no general stock-movement ledger for changes made in the dashboard.
+- Stock changes are recorded in the assistant audit log; Converzi has no general stock-movement ledger for changes made in the dashboard.
 - Tested with Meta and the AI faked (`tests/businessAssistant*.test.js`). The real model's answers, the GST-invoice bill path and live Meta delivery need checking on a test number before launch.
 
 ## 📈 Future Enhancements
@@ -692,7 +692,7 @@ MIT License - feel free to use this project for personal or commercial purposes.
 For issues or questions:
 
 - Create an issue on GitHub
-- Email: support@chatshopai.com
+- Email: support@converzi.com
 
 ## 🎉 Acknowledgments
 

@@ -47,6 +47,8 @@ const CheckoutIn = z.object({
     })
     .default({ type: "NONE" }),
   note: z.string().max(500).optional(),
+  // A bill without GST (no tax split out of the price)
+  withoutGst: z.boolean().optional(),
   // A sale made from an order taken in chat: the order keeps its channel,
   // delivery address and notes
   order: z

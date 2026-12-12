@@ -27,7 +27,7 @@ const sendEmail = async ({ to, subject, text, html }) => {
     // Send email
     const info = await transporter.sendMail({
       from:
-        process.env.EMAIL_FROM || `"ChatShop AI" <${process.env.EMAIL_USER}>`,
+        process.env.EMAIL_FROM || `"Converzi" <${process.env.EMAIL_USER}>`,
       to,
       subject,
       text: text || "",

@@ -2,11 +2,11 @@ const crypto = require("crypto");
 const { AssistantConnection, AssistantConversation, AssistantAuditLog, OPERATION_GROUPS } = require("./models");
 const whatsapp = require("./whatsappClient");
 
-// Linking a shop owner's WhatsApp number to their ChatShop account.
+// Linking a shop owner's WhatsApp number to their Converzi account.
 //
-// The owner, signed in to the dashboard, enters their number; ChatShop sends
+// The owner, signed in to the dashboard, enters their number; Converzi sends
 // a 6-digit code to it from the Assistant number; the owner types the code
-// back into the dashboard. Only someone who holds both the ChatShop login and
+// back into the dashboard. Only someone who holds both the Converzi login and
 // the phone can link it. Incoming assistant messages are then accepted only
 // from that verified number, and only act on that owner's shop.
 
@@ -80,7 +80,7 @@ async function requestOtp(userId, rawNumber) {
   const takenElsewhere = await AssistantConnection.exists({ whatsappNumber: number, verified: true, userId: { $ne: userId } });
   if (takenElsewhere) {
     await log(userId, "link.rejected", "failed", `Number ${mask(number)} is linked to another account`);
-    throw new LinkError("NUMBER_TAKEN", "This number is already linked to another ChatShop account. Unlink it there first.", 409);
+    throw new LinkError("NUMBER_TAKEN", "This number is already linked to another Converzi account. Unlink it there first.", 409);
   }
 
   let connection = await AssistantConnection.findOne({ userId });
@@ -157,7 +157,7 @@ async function verifyOtp(userId, code) {
     await connection.save();
   } catch (error) {
     // Someone else verified this number in the meantime
-    if (error.code === 11000) throw new LinkError("NUMBER_TAKEN", "This number was just linked to another ChatShop account.", 409);
+    if (error.code === 11000) throw new LinkError("NUMBER_TAKEN", "This number was just linked to another Converzi account.", 409);
     throw error;
   }
   await AssistantConversation.updateOne(
@@ -170,7 +170,7 @@ async function verifyOtp(userId, code) {
   // Say hello on WhatsApp; the owner can reply right away (best effort: the
   // 24-hour window may not be open yet, which is fine)
   whatsapp
-    .sendText(connection.whatsappNumber, "✅ Your number is linked to ChatShop. Ask me anything about your shop, e.g. \"Aaj kitni sale hui?\" or \"Low stock products batao\".")
+    .sendText(connection.whatsappNumber, "✅ Your number is linked to Converzi. Ask me anything about your shop, e.g. \"Aaj kitni sale hui?\" or \"Low stock products batao\".")
     .catch(() => {});
   return present(connection);
 }

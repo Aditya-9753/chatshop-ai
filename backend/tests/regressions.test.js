@@ -14,7 +14,7 @@ const PNG = Buffer.from(
 );
 
 before(async () => {
-  app = await startApp("chatshop-test-regressions");
+  app = await startApp("converzi-test-regressions");
   owner = await registerUser(app);
 });
 

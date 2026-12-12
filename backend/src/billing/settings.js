@@ -13,7 +13,7 @@ async function getBillingSettings() {
   const billing = doc.billing?.toObject ? doc.billing.toObject() : doc.billing || {};
   return {
     ...billing,
-    legalName: billing.legalName || doc.platformName || "ChatShop AI",
+    legalName: billing.legalName || doc.platformName || "Converzi",
     email: billing.email || doc.supportEmail || "",
     phone: billing.phone || doc.contactPhone || "",
     gstRegistered: Boolean(billing.gstin),

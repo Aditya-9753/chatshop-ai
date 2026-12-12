@@ -7,7 +7,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 let app, superToken, limitedToken, shop, ended, User;
 
 before(async () => {
-  app = await startApp("chatshop-test-superadmin");
+  app = await startApp("converzi-test-superadmin");
   User = require("../src/models/User.model");
   const admin = await registerUser(app, { name: "Root Admin", email: "boss@example.com" });
   await User.updateOne({ _id: admin.user.id }, { role: "admin" });

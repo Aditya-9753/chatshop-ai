@@ -119,7 +119,7 @@ async function decide(ctx, { actionId, answer }) {
       status: "success",
       detail: action.summary,
     });
-    return { message: outcome.message, attachment: outcome.attachment, actionId, status: "executed" };
+    return { message: outcome.message, attachment: outcome.attachment, actionId, status: "executed", ranNow: true };
   } catch (error) {
     const message = error.message || "Something went wrong.";
     await PendingAssistantAction.updateOne({ _id: action._id }, { $set: { confirmationStatus: "failed", error: message } });

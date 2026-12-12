@@ -13,7 +13,7 @@ const NOW = Date.now();
 const ago = (ms) => new Date(NOW - ms);
 
 before(async () => {
-  app = await startApp("chatshop-test-report");
+  app = await startApp("converzi-test-report");
   Customer = require("../src/models/Customer.model");
   Order = require("../src/models/Order.model");
   Message = require("../src/models/Message.model");

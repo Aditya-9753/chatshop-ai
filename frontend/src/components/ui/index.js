@@ -1,4 +1,4 @@
-// ChatShop design system component kit
+// Converzi design system component kit
 export { cn } from "./cn";
 export { default as Button } from "./Button";
 export { Field, Input, Textarea, Select, controlClass } from "./Field";

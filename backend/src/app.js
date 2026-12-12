@@ -59,7 +59,7 @@ app.use("/api/", limiter);
 // Routes
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/users", require("./routes/user.routes"));
-// ChatShop's own plans, invoices and payments (platform billing)
+// Converzi's own plans, invoices and payments (platform billing)
 const billing = require("./billing/routes");
 app.use("/api/subscriptions", billing.merchant);
 app.use("/api/webhooks", billing.webhooks);
@@ -82,12 +82,12 @@ app.use("/api/emi", require("./emi/routes"));
 app.use("/api/integrations", require("./integrations/routes"));
 
 // WhatsApp AI Business Assistant: shop owners run their shop by messaging
-// ChatShop's own WhatsApp number (separate from the customer inbox)
+// Converzi's own WhatsApp number (separate from the customer inbox)
 const businessAssistant = require("./businessAssistant/routes");
 app.use("/api/assistant-whatsapp", businessAssistant.webhook);
 app.use("/api/business-assistant", businessAssistant.api);
 
-// ChatShop AI help chat on the website
+// Converzi help chat on the website
 const assistantRoutes = require("./assistant/routes");
 app.use("/api/assistant", assistantRoutes.router);
 app.use("/api/admin/assistant", assistantRoutes.admin);

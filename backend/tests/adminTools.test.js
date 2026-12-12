@@ -7,7 +7,7 @@ const { startApp, stopApp, registerUser } = require("./helpers");
 let app, admin, shop, User;
 
 before(async () => {
-  app = await startApp("chatshop-test-admintools");
+  app = await startApp("converzi-test-admintools");
   User = require("../src/models/User.model");
   admin = await registerUser(app, { name: "Root Admin" });
   await User.updateOne({ _id: admin.user.id }, { role: "admin" });

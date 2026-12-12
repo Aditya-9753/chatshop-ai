@@ -114,7 +114,7 @@ class AdminService {
   }
 
   backup() {
-    return this.download("/admin/backup", `chatshop-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    return this.download("/admin/backup", `converzi-backup-${new Date().toISOString().slice(0, 10)}.json`);
   }
 
   async getSystemStats() {

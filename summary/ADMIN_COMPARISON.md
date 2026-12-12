@@ -40,7 +40,7 @@
 ```
 ┌────────────┬────────────────────────────────────────────────┐
 │  🛡️ ADMIN  │  📊 Dashboard Overview        [🔄][🔔]        │
-│  ChatShop  │  Monitor platform performance & key metrics    │
+│  Converzi  │  Monitor platform performance & key metrics    │
 │            ├────────────────────────────────────────────────┤
 │  🏠 Dash   │  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ │
 │  👥 Users  │  │Stats │ │Stats │ │Stats │ │Stats │ │Stats │ │

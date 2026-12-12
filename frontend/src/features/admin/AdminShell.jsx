@@ -71,7 +71,7 @@ function AdminNav({ section, onSection }) {
     <div className="flex h-full flex-col gap-2 p-3">
       <div className="flex items-center gap-2.5 p-1.5">
         <LogoMark />
-        <span className="text-sm font-semibold text-fg">ChatShop</span>
+        <span className="text-sm font-semibold text-fg">Converzi</span>
         <Badge tone="accent">{isSuperAdmin ? "Super Admin" : isShopAdmin ? "Shop admin" : "Admin"}</Badge>
       </div>
       <nav aria-label="Admin" className="mt-2 flex-1">

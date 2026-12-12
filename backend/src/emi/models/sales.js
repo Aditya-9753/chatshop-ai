@@ -3,7 +3,7 @@ const { tenantScope, Money } = require("../plugins/tenantScope");
 
 const { ObjectId } = mongoose.Schema.Types;
 
-// Customers and products are ChatShop's own collections (with KYC and GST
+// Customers and products are Converzi's own collections (with KYC and GST
 // fields added); this file holds what the counter sale adds on top.
 
 // One physical unit of a serialized product (a phone, by IMEI)
@@ -65,6 +65,8 @@ const invoiceSchema = new mongoose.Schema(
     balanceDue: Money(),
     dueDate: String, // YYYY-MM-DD
     interState: Boolean,
+    // GST: a tax invoice. NONE: a bill without GST (no tax split out)
+    taxMode: { type: String, enum: ["GST", "NONE"], default: "GST" },
     financeType: { type: String, enum: ["NONE", "SHOP_EMI", "NBFC", "CREDIT"], default: "NONE" },
     status: {
       type: String,
@@ -73,7 +75,7 @@ const invoiceSchema = new mongoose.Schema(
     },
     emiContractId: { type: ObjectId, ref: "EmiContract", default: null },
     nbfcCaseId: { type: ObjectId, ref: "NbfcCase", default: null },
-    orderId: { type: ObjectId, ref: "Order", default: null }, // the matching ChatShop order
+    orderId: { type: ObjectId, ref: "Order", default: null }, // the matching Converzi order
     idempotencyKey: String,
     note: String,
     createdBy: { type: ObjectId, ref: "User" },

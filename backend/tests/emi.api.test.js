@@ -10,7 +10,7 @@ let platform; // Super Admin, who approves shops and staff
 const L = (rupees) => Math.round(rupees * 100);
 
 before(async () => {
-  app = await startApp("chatshop_test_emi_api");
+  app = await startApp("converzi_test_emi_api");
   models = {
     Product: require("../src/models/Product.model"),
     User: require("../src/models/User.model"),
@@ -107,7 +107,7 @@ test("Case B end to end: sale, idempotency, IMEI, EMI, late fee, ledger zero, ca
   const sameImei = await s.owner.post(`/stores/${s.store._id}/checkout`, caseB(s, "IMEI-001"), "key-2");
   assert.equal(sameImei.status, 409);
 
-  // The sale is a ChatShop order too
+  // The sale is a Converzi order too
   const order = await models.Order.findOne({ invoiceId: inv.invoiceId });
   assert.equal(order.platform, "store");
   assert.equal(order.total, 1000000);
@@ -244,7 +244,7 @@ test("Case A approval: ₹10L EMI waits for a Store Admin, cashier cannot approv
   assert.equal(cash.status, 422);
   assert.ok(cash.body.errors.some((e) => /cash/i.test(e)));
 
-  // Staff only reach EMI & billing, never the rest of ChatShop
+  // Staff only reach EMI & billing, never the rest of Converzi
   const orders = await request(app).get("/api/orders").set("Authorization", `Bearer ${await login((await models.User.findOne({ role: "staff", "emiRoles.role": "CASHIER" })).email, "Password@123")}`);
   assert.equal(orders.status, 403);
 });
@@ -523,4 +523,49 @@ test("Gateway webhook needs a valid signature", async () => {
   const good = await request(app).post("/api/emi/webhooks/gateway").set("Content-Type", "application/json").set("x-signature", sig).send(body);
   assert.equal(good.status, 200);
   assert.equal(good.body.data.settled, 0);
+});
+
+test("A bill without GST: saved as an invoice with no tax, kept out of the GST summary; cashiers can't make one", async () => {
+  const s = await setupShop();
+  const bottle = await models.Product.create({ userId: s.tenantId, name: "Crystal Bottle", price: 189, stock: 10, hsn: "3924", gstRatePct: 18 });
+  const body = {
+    customerId: s.customer._id,
+    items: [{ productId: String(bottle._id), qty: 2 }],
+    payments: [{ method: "CASH", amount: L(378) }],
+    withoutGst: true,
+  };
+
+  const preview = await s.owner.post(`/stores/${s.store._id}/checkout/preview`, body);
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.data.invoice.taxMode, "NONE");
+
+  const sale = await s.owner.post(`/stores/${s.store._id}/checkout`, body, "no-gst-1");
+  assert.equal(sale.status, 201, JSON.stringify(sale.body));
+  const detail = await s.owner.get(`/invoices/${sale.body.data.invoiceId}`);
+  const inv = detail.body.data.invoice;
+  assert.equal(inv.taxMode, "NONE");
+  assert.deepEqual([inv.grossTotal, inv.taxable, inv.cgst, inv.sgst, inv.igst], [L(378), L(378), 0, 0, 0]);
+  assert.equal(inv.lines[0].gstRatePct, 0);
+
+  // It is listed with the other invoices, and its order has no tax
+  const list = await s.owner.get(`/invoices`);
+  assert.ok((list.body.data.invoices || list.body.data).some((i) => i.invoiceNo === inv.invoiceNo));
+  const order = await models.Order.findById(inv.orderId);
+  assert.equal(order.taxType, "none");
+  assert.equal(order.tax, 0);
+
+  // A normal sale still charges GST; the summary keeps the two apart
+  const gstSale = await s.owner.post(`/stores/${s.store._id}/checkout`, { ...body, withoutGst: undefined }, "gst-1");
+  assert.equal(gstSale.status, 201, JSON.stringify(gstSale.body));
+  const report = await s.owner.get(`/reports/gst?month=${inv.date.slice(0, 7)}`);
+  assert.equal(report.status, 200, JSON.stringify(report.body));
+  assert.deepEqual(report.body.data.withoutGst, { value: L(378), invoices: 1 });
+  assert.ok(report.body.data.rateWise.every((r) => r.ratePct !== 0));
+
+  // Skipping GST is not a cashier's call
+  const res = await s.owner.post("/users", { name: "C", email: `c-nogst-${Date.now()}@crm.local`, password: "Password@123", roles: [{ role: "CASHIER", storeId: s.store._id }] });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const cashier = as(await login(res.body.data.email, "Password@123"));
+  const refused = await cashier.post(`/stores/${s.store._id}/checkout`, body, "no-gst-cashier");
+  assert.equal(refused.status, 403);
 });

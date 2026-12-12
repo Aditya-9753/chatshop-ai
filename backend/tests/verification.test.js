@@ -18,7 +18,7 @@ const as = (token) => ({
 });
 
 before(async () => {
-  app = await startApp("chatshop_test_verification");
+  app = await startApp("converzi_test_verification");
   User = require("../src/models/User.model");
   authService = require("../src/services/auth.service");
   originalSendEmail = authService.sendEmail;

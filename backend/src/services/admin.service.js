@@ -45,7 +45,7 @@ class AdminService {
       subscriptions: { starter, business, premium },
       platforms: { whatsapp, instagram, facebook },
       entities: { customers, orders, products, messages },
-      // What ChatShop earns is the platform's business, not a shop admin's
+      // What Converzi earns is the platform's business, not a shop admin's
       revenue: { total: scope ? null : await this.calculateTotalRevenue() },
     };
   }

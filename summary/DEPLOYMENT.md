@@ -25,12 +25,12 @@
 
    - Choose Free Tier (M0)
    - Select region closest to your users
-   - Cluster name: `chatshop-prod`
+   - Cluster name: `converzi-prod`
 
 3. **Database Access**
 
    - Database Access → Add New User
-   - Username: `chatshop-admin`
+   - Username: `converzi-admin`
    - Password: Generate secure password (save it!)
    - Role: `Read and write to any database`
 
@@ -44,7 +44,7 @@
    - Click "Connect" → "Connect your application"
    - Copy connection string:
    ```
-   mongodb+srv://chatshop-admin:<password>@cluster0.xxxxx.mongodb.net/whatsapp-automation?retryWrites=true&w=majority
+   mongodb+srv://converzi-admin:<password>@cluster0.xxxxx.mongodb.net/whatsapp-automation?retryWrites=true&w=majority
    ```
    - Replace `<password>` with your actual password
 
@@ -113,7 +113,7 @@
    ```bash
    cd backend
    heroku login
-   heroku create chatshop-backend
+   heroku create converzi-backend
    ```
 
 3. **Set Environment Variables**
@@ -167,7 +167,7 @@
 
    - Click "Deploy"
    - Wait 2-3 minutes
-   - Note your URL: `https://chatshop.vercel.app`
+   - Note your URL: `https://converzi.vercel.app`
 
 6. **Update Backend CORS**
    - Go back to Railway/Heroku
@@ -200,7 +200,7 @@
 
 4. **Deploy**
    - Trigger deploy
-   - Get your URL: `https://chatshop.netlify.app`
+   - Get your URL: `https://converzi.netlify.app`
 
 ---
 
@@ -360,7 +360,7 @@
 
 After deployment, you'll have:
 
-- **Frontend:** https://chatshop.vercel.app (or your custom domain)
+- **Frontend:** https://converzi.vercel.app (or your custom domain)
 - **Backend API:** https://your-project.railway.app (or api.yourdomain.com)
 - **Database:** MongoDB Atlas cluster
 
@@ -368,11 +368,11 @@ After deployment, you'll have:
 
 ```
 Demo Account:
-Email: demo@chatshopai.com
+Email: demo@converzi.com
 Password: Demo@12345
 
 Admin Account:
-Email: admin@chatshopai.com
+Email: admin@converzi.com
 Password: Admin@12345
 ```
 

@@ -50,7 +50,7 @@ export default function BillingSettings() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <Card>
-        <CardHeader title="ChatShop AI on invoices" description="The supplier printed on every invoice to a shop. Saved invoices keep the details they were issued with." />
+        <CardHeader title="Converzi on invoices" description="The supplier printed on every invoice to a shop. Saved invoices keep the details they were issued with." />
         <CardBody className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input label="Legal name" value={form.legalName} onChange={(e) => set({ legalName: e.target.value })} />
           <Input label="GSTIN" hint="Blank: not registered, no GST charged" value={form.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} />

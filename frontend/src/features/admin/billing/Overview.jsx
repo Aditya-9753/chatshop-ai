@@ -131,7 +131,7 @@ export default function Overview() {
 
       {d && (
         <Card>
-          <CardHeader title="How these are counted" description="Only ChatShop's own invoices, payments and refunds. A shop's sales to its customers are never counted here." />
+          <CardHeader title="How these are counted" description="Only Converzi's own invoices, payments and refunds. A shop's sales to its customers are never counted here." />
           <CardBody>
             <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-caption sm:grid-cols-2">
               {Object.entries(d.definitions).map(([k, v]) => (

@@ -129,7 +129,7 @@ function TestChat({ onDone }) {
         <div className="flex max-h-96 min-h-[160px] flex-col gap-2 overflow-y-auto rounded-lg bg-canvas p-3 scrollbar-thin">
           {messages.length === 0 && (
             <div className="m-auto flex flex-wrap justify-center gap-1.5">
-              {["mera naam Aditya hai", "ChatShop kya hai?", "Isse kya kya kar sakta hoon?", "What does it cost?"].map((q) => (
+              {["mera naam Aditya hai", "Converzi kya hai?", "Isse kya kya kar sakta hoon?", "What does it cost?"].map((q) => (
                 <button key={q} onClick={() => send(q)} className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-fg hover:border-line-strong">
                   {q}
                 </button>
@@ -187,7 +187,7 @@ function TestChat({ onDone }) {
   );
 }
 
-// Super Admin: the website's ChatShop AI chat, is it working and how well
+// Super Admin: the website's Converzi chat, is it working and how well
 export default function AdminAssistant() {
   const { data: s, error, reload } = useData(() => api.get("/admin/assistant/status"), []);
 
@@ -196,7 +196,7 @@ export default function AdminAssistant() {
     <div>
       <PageHeader
         title="AI Assistant"
-        description="The ChatShop AI chat on the website: which AI answers and how it's doing. Visitors' messages aren't stored, only counts."
+        description="The Converzi chat on the website: which AI answers and how it's doing. Visitors' messages aren't stored, only counts."
       />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label="Questions today" icon={MessageSquare} loading={!s} value={formatNumber(s?.today.total)} deltaNote={s && `${formatNumber(s.period.total)} in ${s.period.days} days`} />
@@ -233,7 +233,7 @@ export default function AdminAssistant() {
               <CardBody>
                 <ol className="list-decimal space-y-1.5 pl-4 text-caption text-fg">
                   <li>A visitor asks in the chat on the landing page.</li>
-                  <li>The AI set in backend/.env (Gemini or Claude) answers from ChatShop's real features and live plan prices, in the visitor's language, and greets them by name.</li>
+                  <li>The AI set in backend/.env (Gemini or Claude) answers from Converzi's real features and live plan prices, in the visitor's language, and greets them by name.</li>
                   <li>If a Gemini model is busy, the next one in the list is tried.</li>
                   <li>With no key, or if the AI fails or declines, the built-in answers reply, so the chat never stops working.</li>
                   <li>Each visitor can ask {s.rateLimitPerMinute} questions a minute, which keeps AI costs down.</li>

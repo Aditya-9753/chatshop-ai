@@ -15,7 +15,10 @@ const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days 
  * input: { invoiceNo, date, store: { stateCode }, customer: { kycStatus, stateCode },
  *          items: [{ productId, name, hsn, gstRatePct, listPrice, price?, qty, imei?, serialized }],
  *          canDiscount, payments: [{ method, amount, txnRef? }],
- *          finance: { type, principal?, annualRatePct?, tenureMonths?, loanAmount?, partner?, dueDate? } }
+ *          finance: { type, principal?, annualRatePct?, tenureMonths?, loanAmount?, partner?, dueDate? },
+ *          withoutGst? }
+ * withoutGst: a bill without GST (invoice type "NONE"): no tax is split out of
+ * the price, the whole amount is the sale value.
  * CREDIT is a pay-later sale: whatever isn't paid now stays owed until dueDate.
  * settings: effective settings (config/defaults.js shape). Amounts in paise.
  *
@@ -26,6 +29,7 @@ function checkout(input, settings) {
   const errors = [];
   const finance = { type: "NONE", ...(input.finance || {}) };
   const interState = isInterState(input.store?.stateCode, input.customer?.stateCode);
+  const withoutGst = Boolean(input.withoutGst);
 
   if (!FINANCE_TYPES.includes(finance.type)) errors.push(`Finance type "${finance.type}" galat hai`);
 
@@ -54,7 +58,8 @@ function checkout(input, settings) {
     }
 
     const gross = (unitPrice || 0) * qty;
-    const tax = splitInclusive(gross, item.gstRatePct, interState);
+    const gstRatePct = withoutGst ? 0 : item.gstRatePct;
+    const tax = splitInclusive(gross, gstRatePct, interState);
     return {
       productId: item.productId,
       name: item.name,
@@ -64,7 +69,7 @@ function checkout(input, settings) {
       listPrice,
       unitPrice,
       discount: Math.max(0, (listPrice - unitPrice) * qty),
-      gstRatePct: item.gstRatePct,
+      gstRatePct,
       gross,
       taxable: tax.taxable,
       cgst: tax.cgst,
@@ -75,6 +80,7 @@ function checkout(input, settings) {
 
   const grossTotal = sum(lines.map((l) => l.gross));
   const totals = {
+    taxMode: withoutGst ? "NONE" : "GST",
     grossTotal,
     taxable: sum(lines.map((l) => l.taxable)),
     cgst: sum(lines.map((l) => l.cgst)),

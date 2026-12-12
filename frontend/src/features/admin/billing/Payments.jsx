@@ -183,7 +183,7 @@ export default function Payments() {
             />
           </>
         }
-        empty={{ icon: Wallet, title: "No payments", description: "Every attempt to pay ChatShop shows here: started, paid, failed or refunded." }}
+        empty={{ icon: Wallet, title: "No payments", description: "Every attempt to pay Converzi shows here: started, paid, failed or refunded." }}
         pageSize={20}
       />
       {refunding && (

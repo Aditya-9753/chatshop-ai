@@ -39,6 +39,8 @@ export function printTaxInvoice({ invoice, payments = [], contract, nbfcCase }) 
   const seller = invoice.seller || {};
   const buyer = invoice.customer || {};
   const igst = invoice.igst > 0;
+  const noGst = invoice.taxMode === "NONE";
+  const title = noGst ? "INVOICE" : "TAX INVOICE";
 
   const rows = invoice.lines
     .map(
@@ -47,9 +49,9 @@ export function printTaxInvoice({ invoice, payments = [], contract, nbfcCase }) 
         <td>${esc(l.name)}${l.imei ? `<div class="muted">IMEI ${esc(l.imei)}</div>` : ""}</td>
         <td>${esc(l.hsn || "")}</td>
         <td class="num">${esc(l.qty)}</td>
-        <td class="num">${money(l.taxable)}</td>
+        ${noGst ? "" : `<td class="num">${money(l.taxable)}</td>
         <td class="num">${esc(l.gstRatePct)}%</td>
-        ${igst ? `<td class="num">${money(l.igst)}</td>` : `<td class="num">${money(l.cgst)}</td><td class="num">${money(l.sgst)}</td>`}
+        ${igst ? `<td class="num">${money(l.igst)}</td>` : `<td class="num">${money(l.cgst)}</td><td class="num">${money(l.sgst)}</td>`}`}
         <td class="num">${money(l.gross)}</td>
       </tr>`
     )
@@ -70,7 +72,7 @@ export function printTaxInvoice({ invoice, payments = [], contract, nbfcCase }) 
           : "";
 
   const html = `<!doctype html>
-<html><head><meta charset="utf-8"><title>Tax Invoice ${esc(invoice.invoiceNo)}</title>
+<html><head><meta charset="utf-8"><title>${noGst ? "Invoice" : "Tax Invoice"} ${esc(invoice.invoiceNo)}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -98,7 +100,8 @@ export function printTaxInvoice({ invoice, payments = [], contract, nbfcCase }) 
       <div class="muted">${seller.gstin ? `GSTIN ${esc(seller.gstin)} · ` : ""}State code ${esc(seller.stateCode || "")} · ${esc(seller.storeName || "")}</div>
     </div>
     <div style="text-align:right">
-      <h1>TAX INVOICE</h1>
+      <h1>${title}</h1>
+      ${noGst ? '<div class="muted">GST not charged</div>' : ""}
       <div><strong>${esc(invoice.invoiceNo)}</strong></div>
       <div class="muted">Date ${esc(invoice.date)}</div>
       ${invoice.status === "CANCELLED" ? '<div class="cancel">CANCELLED</div>' : ""}
@@ -115,23 +118,23 @@ export function printTaxInvoice({ invoice, payments = [], contract, nbfcCase }) 
     <div class="box">
       <h2>Supply</h2>
       <div>Place of supply: state ${esc(buyer.stateCode || seller.stateCode || "")}</div>
-      <div class="muted">${igst ? "Inter-state supply (IGST)" : "Intra-state supply (CGST + SGST)"}</div>
+      <div class="muted">${noGst ? "Without GST" : igst ? "Inter-state supply (IGST)" : "Intra-state supply (CGST + SGST)"}</div>
       <div class="muted">Payment: ${esc(FINANCE_LABELS[invoice.financeType] || "")}</div>
     </div>
   </div>
 
   <table>
     <thead><tr>
-      <th>#</th><th>Description</th><th>HSN</th><th class="num">Qty</th><th class="num">Taxable</th><th class="num">GST</th>
-      ${igst ? '<th class="num">IGST</th>' : '<th class="num">CGST</th><th class="num">SGST</th>'}
+      <th>#</th><th>Description</th><th>HSN</th><th class="num">Qty</th>
+      ${noGst ? "" : `<th class="num">Taxable</th><th class="num">GST</th>${igst ? '<th class="num">IGST</th>' : '<th class="num">CGST</th><th class="num">SGST</th>'}`}
       <th class="num">Amount</th>
     </tr></thead>
     <tbody>${rows}</tbody>
   </table>
 
   <table class="totals">
-    <tr><td>Taxable value</td><td class="num">${money(invoice.taxable)}</td></tr>
-    ${igst ? `<tr><td>IGST</td><td class="num">${money(invoice.igst)}</td></tr>` : `<tr><td>CGST</td><td class="num">${money(invoice.cgst)}</td></tr><tr><td>SGST</td><td class="num">${money(invoice.sgst)}</td></tr>`}
+    ${noGst ? '<tr><td>GST</td><td class="num">Not charged</td></tr>' : `<tr><td>Taxable value</td><td class="num">${money(invoice.taxable)}</td></tr>`}
+    ${noGst ? "" : igst ? `<tr><td>IGST</td><td class="num">${money(invoice.igst)}</td></tr>` : `<tr><td>CGST</td><td class="num">${money(invoice.cgst)}</td></tr><tr><td>SGST</td><td class="num">${money(invoice.sgst)}</td></tr>`}
     ${invoice.discount ? `<tr><td>Discount (included)</td><td class="num">${money(invoice.discount)}</td></tr>` : ""}
     <tr class="grand"><td>Total</td><td class="num">${money(invoice.grossTotal)}</td></tr>
   </table>

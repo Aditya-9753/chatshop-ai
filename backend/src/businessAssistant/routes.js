@@ -8,7 +8,7 @@ const ai = require("./ai");
 const { AssistantMessage, AssistantAuditLog, PendingAssistantAction, AssistantConversation } = require("./models");
 
 // ---------- Webhook: /api/assistant-whatsapp ----------
-// Meta → ChatShop's own Assistant number. Answers at once; the work happens
+// Meta → Converzi's own Assistant number. Answers at once; the work happens
 // in the background queue (processor.js).
 
 const webhook = express.Router();

@@ -1,7 +1,7 @@
 import api from "../../services/api.service";
 import { newKey } from "../billing/api";
 
-// ChatShop's own plans, invoices and payments. Every amount is integer paise;
+// Converzi's own plans, invoices and payments. Every amount is integer paise;
 // show them with inr() from features/billing/api.
 
 const withKey = (key) => ({ headers: { "Idempotency-Key": key || newKey() } });

@@ -91,7 +91,7 @@ function Hero() {
           Sell on chat without losing a single order
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-fg-muted sm:text-lg">
-          ChatShop puts every customer conversation, order and product in one place, so small shops can reply faster and
+          Converzi puts every customer conversation, order and product in one place, so small shops can reply faster and
           know exactly what's selling.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -299,7 +299,7 @@ function Footer() {
             Admin
           </Link>
         </nav>
-        <p className="text-sm text-fg-muted">© {new Date().getFullYear()} ChatShop AI</p>
+        <p className="text-sm text-fg-muted">© {new Date().getFullYear()} Converzi</p>
       </div>
     </footer>
   );

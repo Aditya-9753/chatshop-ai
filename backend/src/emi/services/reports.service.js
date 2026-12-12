@@ -120,7 +120,14 @@ async function gstSummary(req, month) {
   }
 
   const rates = {};
+  // Bills without GST: their sale value, kept out of the GST rate table
+  const withoutGst = { value: 0, invoices: 0 };
   for (const inv of invoices) {
+    if (inv.taxMode === "NONE") {
+      withoutGst.value += inv.grossTotal;
+      withoutGst.invoices += 1;
+      continue;
+    }
     for (const l of inv.lines) {
       const r = (rates[l.gstRatePct] ||= { ratePct: l.gstRatePct, taxable: 0, cgst: 0, sgst: 0, igst: 0, invoices: new Set() });
       r.taxable += l.taxable;
@@ -142,6 +149,7 @@ async function gstSummary(req, month) {
     rateWise: Object.values(rates)
       .map(({ invoices: set, ...r }) => ({ ...r, invoices: set.size }))
       .sort((a, b) => a.ratePct - b.ratePct),
+    withoutGst,
     invoiceCount: invoices.length,
   };
 }
