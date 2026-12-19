@@ -47,14 +47,10 @@ async function setupShop() {
   const { token, user } = await registerUser(app, { businessName: "Bhopal Mobiles" });
   const owner = as(token);
 
-  // A shop's EMI & billing waits for the Super Admin
-  const waiting = await owner.get("/me");
-  assert.equal(waiting.status, 403);
-  assert.equal(waiting.body.code, "TENANT_PENDING");
-  const requests = await platform.get("/super/requests");
-  assert.ok(requests.body.data.shops.some((t) => t._id === (user.id || user._id)));
-  const approve = await platform.patch(`/super/tenants/${user.id || user._id}`, { status: "ACTIVE" });
-  assert.equal(approve.status, 200, JSON.stringify(approve.body));
+  // EMI & billing opens with the account: no Super Admin approval
+  const first = await owner.get("/me");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.data.tenant.status, "ACTIVE");
 
   const me = await owner.get("/me");
   assert.equal(me.status, 200, JSON.stringify(me.body));
@@ -81,6 +77,22 @@ const caseB = (s, imei) => ({
   items: [{ productId: String(s.phone._id), imei }],
   payments: [{ method: "CREDIT_CARD", amount: L(500000), txnRef: `TXN-${imei}` }],
   finance: { type: "SHOP_EMI", principal: L(500000), annualRatePct: 18, tenureMonths: 12 },
+});
+
+test("EMI_REQUIRE_APPROVAL=true makes a new shop wait for the Super Admin again", async () => {
+  process.env.EMI_REQUIRE_APPROVAL = "true";
+  try {
+    const { token, user } = await registerUser(app, { businessName: "Waiting Mobiles" });
+    const waiting = await as(token).get("/me");
+    assert.equal(waiting.status, 403);
+    assert.equal(waiting.body.code, "TENANT_PENDING");
+    const requests = await platform.get("/super/requests");
+    assert.ok(requests.body.data.shops.some((t) => t._id === (user.id || user._id)));
+    assert.equal((await platform.patch(`/super/tenants/${user.id || user._id}`, { status: "ACTIVE" })).status, 200);
+    assert.equal((await as(token).get("/me")).status, 200);
+  } finally {
+    delete process.env.EMI_REQUIRE_APPROVAL;
+  }
 });
 
 test("Case B end to end: sale, idempotency, IMEI, EMI, late fee, ledger zero, cancel blocked", async () => {
@@ -228,6 +240,21 @@ test("Case A approval: ₹10L EMI waits for a Store Admin, cashier cannot approv
   assert.equal(contract.body.data.contract.status, "ACTIVE");
   assert.equal(contract.body.data.contract.emiAmount, L(91680));
 
+  // A Store Admin's bill cancel waits for the owner; the owner's own goes through at once
+  const paid = await storeAdmin.post(
+    `/stores/${s.store._id}/checkout`,
+    { customerId: s.customer._id, items: [{ productId: String(s.phone._id), imei: "IMEI-004" }], payments: [{ method: "UPI", amount: L(1000000) }] },
+    "cancel-by-staff"
+  );
+  assert.equal(paid.status, 201, JSON.stringify(paid.body));
+  const staffCancel = await storeAdmin.post(`/invoices/${paid.body.data.invoiceId}/cancel-request`, { reason: "galat bill" });
+  assert.equal(staffCancel.status, 201, JSON.stringify(staffCancel.body));
+  assert.equal(staffCancel.body.data.status, "PENDING", "staff cancel waits for approval");
+  assert.notEqual((await storeAdmin.get(`/invoices/${paid.body.data.invoiceId}`)).body.data.invoice.status, "CANCELLED");
+  const ownerOk = await s.owner.post(`/approvals/${staffCancel.body.data._id}/decide`, { decision: "APPROVED", note: "ok" });
+  assert.equal(ownerOk.status, 200, JSON.stringify(ownerOk.body));
+  assert.equal((await s.owner.get(`/invoices/${paid.body.data.invoiceId}`)).body.data.invoice.status, "CANCELLED");
+
   // A cashier below list price needs a Store Admin; cash ≥ ₹2L is refused
   const discount = await cashier.post(
     `/stores/${s.store._id}/checkout`,
@@ -286,8 +313,8 @@ test("Shops are isolated; NBFC payout; invoice cancel puts stock back", async ()
   assert.equal(plain.status, 201, JSON.stringify(plain.body));
   const req = await a.owner.post(`/invoices/${plain.body.data.invoiceId}/cancel-request`, { reason: "galat model" });
   assert.equal(req.status, 201);
-  const decide = await a.owner.post(`/approvals/${req.body.data._id}/decide`, { decision: "APPROVED", note: "ok" });
-  assert.equal(decide.status, 200, JSON.stringify(decide.body));
+  // The owner's own cancel goes through at once (recorded as approved)
+  assert.equal(req.body.data.status, "APPROVED", JSON.stringify(req.body));
   const unit = await models.InventoryItem.findOne({ tenantId: a.tenantId, imei: "IMEI-900" });
   assert.equal(unit.status, "IN_STOCK");
   const order = await models.Order.findOne({ invoiceId: plain.body.data.invoiceId });

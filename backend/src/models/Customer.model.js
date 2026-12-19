@@ -37,6 +37,9 @@ const customerSchema = new mongoose.Schema(
     totalOrders: { type: Number, default: 0 },
     totalSpent: { type: Number, default: 0 },
     isBlocked: { type: Boolean, default: false },
+    // Which price list a new bill starts from (a product-specific price saved
+    // for this customer wins over both)
+    priceType: { type: String, enum: ["retail", "wholesale"], default: "retail" },
     // KYC and billing details used by EMI & billing
     pan: { type: String, uppercase: true, trim: true },
     address: String,

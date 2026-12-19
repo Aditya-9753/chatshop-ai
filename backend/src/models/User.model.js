@@ -173,6 +173,8 @@ const userSchema = new mongoose.Schema(
       website: String,
       address: String,
       gstNumber: String,
+      // UPI ID (VPA, e.g. sharmakirana@okaxis): udhaar reminders carry a pay link to it
+      upiId: String,
       businessEmail: String,
       businessPhone: String,
       description: String,

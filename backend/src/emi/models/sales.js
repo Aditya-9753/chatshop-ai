@@ -30,8 +30,21 @@ const lineSchema = new mongoose.Schema(
     name: String,
     hsn: String,
     imei: String,
-    qty: { type: Number, default: 1 },
+    qty: { type: Number, default: 1 }, // in `unit`; may be decimal (kg, litre)
+    // The pack sold and how many base units it holds; baseQty = qty × factor
+    // is what left stock. Old lines have none of these: unit = base, factor 1
+    unit: String,
+    unitFactor: Number,
+    baseQty: Number,
     gstRatePct: Number,
+    // Where listPrice came from: CUSTOMER (price saved for this customer),
+    // WHOLESALE / RETAIL (customer's price type), DEFAULT; unitPrice differing
+    // from it is a manual change at the counter
+    priceSource: String,
+    // Snapshot of the purchase cost at the time of sale (never shown to the
+    // customer): per unit sold, and for the line. null = cost not known
+    unitCostPaise: { type: Number, default: null },
+    costTotal: { type: Number, default: null },
     listPrice: Money(),
     unitPrice: Money(),
     discount: Money(),
@@ -40,8 +53,56 @@ const lineSchema = new mongoose.Schema(
     cgst: Money(),
     sgst: Money(),
     igst: Money(),
+    // Taken back so far (sale returns): qty in `unit`, and the share of each
+    // amount that went with it
+    returnedQty: { type: Number, default: 0 },
+    returned: {
+      baseQty: { type: Number, default: 0 },
+      gross: Money(),
+      taxable: Money(),
+      cgst: Money(),
+      sgst: Money(),
+      igst: Money(),
+      costTotal: { type: Number, default: 0 },
+    },
   },
   { _id: false }
+);
+
+// One sale return (credit note): items taken back, and where the money went:
+// off what the customer still owed first, the rest refunded
+const saleReturnSchema = new mongoose.Schema(
+  {
+    returnNo: { type: String, required: true },
+    date: { type: String, required: true },
+    lines: [
+      {
+        _id: false,
+        index: Number,
+        name: String,
+        imei: String,
+        qty: Number,
+        unit: String,
+        baseQty: Number,
+        gross: Money(),
+        taxable: Money(),
+        cgst: Money(),
+        sgst: Money(),
+        igst: Money(),
+        costTotal: { type: Number, default: null },
+      },
+    ],
+    total: Money(),
+    dueReduced: Money(),
+    refund: Money(),
+    refundMethod: String,
+    reason: String,
+    idempotencyKey: String,
+    createdBy: { type: ObjectId, ref: "User" },
+    createdByName: String,
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
 );
 
 const invoiceSchema = new mongoose.Schema(
@@ -51,7 +112,7 @@ const invoiceSchema = new mongoose.Schema(
     date: { type: String, required: true }, // YYYY-MM-DD
     customerId: { type: ObjectId, ref: "Customer", required: true },
     customer: { name: String, phone: String, pan: String, address: String, stateCode: String, gstin: String },
-    seller: { name: String, legalName: String, gstin: String, address: String, stateCode: String, storeName: String },
+    seller: { name: String, legalName: String, gstin: String, address: String, stateCode: String, storeName: String, phone: String, terms: String },
     lines: [lineSchema],
     grossTotal: Money(),
     taxable: Money(),
@@ -82,6 +143,8 @@ const invoiceSchema = new mongoose.Schema(
     createdBy: { type: ObjectId, ref: "User" },
     cancelledAt: Date,
     cancelReason: String,
+    returns: [saleReturnSchema],
+    returnedTotal: Money(),
   },
   { timestamps: true }
 );

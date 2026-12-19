@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { FEATURES } from "../../config/features";
 import { ArrowRight, Check, MessageSquare, Package, ShoppingCart, UserCog, UserPlus } from "lucide-react";
 import { Avatar, Button, Card, CardBody, CardHeader, cn, StatusPill } from "../../components/ui";
 import { PRICING } from "../marketing/content";
@@ -8,9 +9,11 @@ import { formatCurrency, formatRelative } from "../../utils/format";
 // The old dashboard's quick actions, each opening the real form
 export function QuickActionsCard() {
   const actions = [
-    { to: "/dashboard/customers?new=1", icon: UserPlus, label: "Add customer" },
-    { to: "/dashboard/products?new=1", icon: Package, label: "Add product" },
-    { to: "/dashboard/orders?new=1", icon: ShoppingCart, label: "Create order" },
+    { to: "/dashboard/customers?new=1", icon: UserPlus, label: "Add party" },
+    { to: "/dashboard/products?new=1", icon: Package, label: "Add item" },
+    FEATURES.inbox
+      ? { to: "/dashboard/orders?new=1", icon: ShoppingCart, label: "Create order" }
+      : { to: "/dashboard/billing/sale", icon: ShoppingCart, label: "New bill" },
     { to: "/dashboard/settings?tab=profile", icon: UserCog, label: "Edit profile" },
   ];
   return (
@@ -29,7 +32,7 @@ export function QuickActionsCard() {
 
 const describe = (item) => {
   if (item.kind === "message") return { title: `${item.name || "A customer"} sent a message`, detail: item.text };
-  if (item.kind === "order") return { title: `New order ${item.text}`, detail: `${item.name || "Customer"} · ${formatCurrency(item.total)}` };
+  if (item.kind === "order") return { title: `${FEATURES.inbox ? "New order" : "Sale"} ${item.text}`, detail: `${item.name || "Customer"} · ${formatCurrency(item.total)}` };
   return { title: `${item.name} became a customer`, detail: null };
 };
 
@@ -44,10 +47,10 @@ const linkFor = (item) =>
 export function RecentActivity({ items }) {
   return (
     <Card>
-      <CardHeader title="Recent activity" description="Messages, orders and new customers, newest first" />
+      <CardHeader title="Recent activity" description={FEATURES.inbox ? "Orders and new customers, newest first" : "Sales and new customers, newest first"} />
       <div className="px-5 pb-4">
         {items.length === 0 ? (
-          <p className="py-6 text-center text-caption text-fg-muted">Nothing has happened yet. Activity appears here as customers message you.</p>
+          <p className="py-6 text-center text-caption text-fg-muted">Nothing has happened yet. Activity appears here as you make bills and orders.</p>
         ) : (
           <ul className="divide-y divide-line/60">
             {items.map((item, i) => {

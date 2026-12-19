@@ -10,7 +10,8 @@ import AnnouncementBanner from "../features/dashboard/Announcements";
 import { endShopView, SHOP_VIEW_EXIT_URL } from "../services/shopView";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
-import { TAB_BAR_ITEMS } from "./navigation";
+import { tabBarItems } from "./navigation";
+import { FEATURES } from "../config/features";
 import { useBilling } from "../features/billing/BillingContext";
 
 const COLLAPSED_KEY = "sidebar-collapsed";
@@ -57,7 +58,7 @@ function PlanBanner() {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning-soft px-4 py-2.5 text-caption text-warning-fg lg:px-8">
       <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="flex-1">Your plan isn't active, so the inbox, orders and analytics are paused. Choose a plan to continue.</span>
+      <span className="flex-1">Your plan isn't active, so billing, orders and reports are paused. Choose a plan to continue.</span>
       <Button as={Link} to="/dashboard/settings?tab=billing" size="sm" variant="secondary">
         View plans
       </Button>
@@ -108,8 +109,8 @@ const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
-  const { unreadChats, unreadCount } = useInboxSummary({ enabled: !staff });
-  const tabItems = staff ? billing.items.slice(0, 4) : TAB_BAR_ITEMS;
+  const { unreadChats, unreadCount } = useInboxSummary({ enabled: !staff && FEATURES.inbox });
+  const tabItems = staff ? billing.items.slice(0, 4) : tabBarItems(user?.role === "admin" ? [] : billing.items);
 
   // The inbox fills the viewport and scrolls its own panes
   const fullBleed = location.pathname.startsWith("/dashboard/messages");

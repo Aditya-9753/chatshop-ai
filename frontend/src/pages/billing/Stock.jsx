@@ -178,7 +178,7 @@ function StockPage() {
   return (
     <>
       <PageHeader
-        title="Stock & IMEI"
+        title="Stock"
         description="What is in stock and what has sold, per store. Phones are received and sold by IMEI."
         actions={
           <>

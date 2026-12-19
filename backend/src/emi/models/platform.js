@@ -14,8 +14,11 @@ const tenantSchema = new mongoose.Schema(
     stateCode: { type: String, default: "23" }, // GST state code of the head office
     address: String,
     phone: String,
+    // Terms & conditions the owner wants on every bill (one per line)
+    invoiceTerms: { type: String, maxlength: 1000 },
     plan: { type: String, default: "standard" },
-    // A shop starts PENDING until the Super Admin approves EMI & billing for it
+    // New shops are created ACTIVE by bootstrapTenant (PENDING only when
+    // EMI_REQUIRE_APPROVAL=true); the Super Admin can suspend or reject
     status: { type: String, enum: ["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"], default: "PENDING" },
     suspendedReason: String, // reason for SUSPENDED or REJECTED, shown to the shop
     decidedBy: { type: ObjectId, ref: "User" },

@@ -259,7 +259,7 @@ class ReportService {
     // One clock read, so start and end are exactly rangeDays apart
     const rangeEnd = new Date();
     const rangeStart = new Date(rangeEnd.getTime() - rangeDays * DAY_MS);
-    const [report, user, unanswered, unansweredCount, pendingOrders, pendingCount, lowStock, lowStockCount, productCount, customerCount, orderCount] =
+    const [report, user, unanswered, unansweredCount, pendingOrders, pendingCount, lowStock, lowStockCount, productCount, customerCount, orderCount, assistantLinked] =
       await Promise.all([
         this.report(userId, { tz, start: rangeStart, end: rangeEnd }),
         User.findById(userId),
@@ -276,6 +276,8 @@ class ReportService {
         Product.countDocuments({ userId: objectId }),
         Customer.countDocuments({ userId: objectId }),
         Order.countDocuments({ userId: objectId }),
+        // The owner's own number linked to the WhatsApp Assistant
+        require("../businessAssistant/models").AssistantConnection.exists({ userId: objectId, verified: true, assistantEnabled: { $ne: false } }),
       ]);
 
     return {
@@ -300,6 +302,7 @@ class ReportService {
       onboarding: {
         businessProfile: !!user.businessInfo?.businessName,
         whatsappConnected: !!user.whatsappConfig?.isConnected,
+        assistantConnected: Boolean(assistantLinked),
         firstProduct: productCount > 0,
         firstCustomer: customerCount > 0,
         firstOrder: orderCount > 0,

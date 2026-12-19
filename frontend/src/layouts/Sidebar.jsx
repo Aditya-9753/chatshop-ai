@@ -13,7 +13,7 @@ import {
   DropdownSeparator,
   Tooltip,
 } from "../components/ui";
-import { NAV_GROUPS, BILLING_GROUP, BILLING_BASE } from "./navigation";
+import { NAV_GROUPS, BILLING_GROUP, resolveNavGroups } from "./navigation";
 import { useBilling } from "../features/billing/BillingContext";
 
 const PLAN_NAMES = { starter: "Starter", business: "Business", premium: "Premium", "one-time": "Lifetime" };
@@ -144,46 +144,50 @@ function PlanCard({ collapsed }) {
           </p>
         </>
       ) : (
-        <p className="mt-1 text-xs text-fg-muted">{active ? "Your plan is active" : "Choose a plan to keep using the inbox"}</p>
+        <p className="mt-1 text-xs text-fg-muted">{active ? "Your plan is active" : "Choose a plan to keep using Converzi"}</p>
       )}
     </Link>
   );
 }
 
-// Staff see only EMI & billing; owners get it as one more group
+// Staff see only their billing pages; owners get one menu with the billing
+// pages placed among the rest (Sales, Purchase, Parties & items...)
 function useNavGroups() {
   const { user } = useAuth();
   const billing = useBilling();
-  if (user?.role === "admin") return NAV_GROUPS;
-  const billingGroup = { ...BILLING_GROUP, items: billing.items };
-  if (user?.role === "staff") return [billingGroup];
-  return [...NAV_GROUPS.slice(0, 3), billingGroup, ...NAV_GROUPS.slice(3)].filter((group) => group.items.length);
+  if (user?.role === "staff") return [{ ...BILLING_GROUP, items: billing.items }];
+  return resolveNavGroups(NAV_GROUPS, user?.role === "admin" ? [] : billing.items);
 }
 
-const BILLING_OPEN_KEY = "sidebar-billing-open";
+const FOLD_KEY = "sidebar-more-open";
 
-// The EMI & Billing group is long: it folds away unless you're on a billing
-// page or opened it yourself, so the rest of the menu stays in view
-function useBillingGroupOpen() {
+const onItem = (pathname, item) => {
+  const paths = [item.href.split("?")[0], ...(item.match || [])];
+  return paths.some((path) => (item.end ? pathname === path : pathname === path || pathname.startsWith(`${path}/`)));
+};
+
+// "More tools" folds away unless you're on one of its pages or opened it
+// yourself, so the everyday menu stays in view
+function useFoldOpen(group) {
   const { pathname } = useLocation();
-  const onBilling = pathname.startsWith(BILLING_BASE);
+  const inside = Boolean(group?.items.some((item) => onItem(pathname, item)));
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(BILLING_OPEN_KEY) === "1";
+      return localStorage.getItem(FOLD_KEY) === "1";
     } catch {
       return false;
     }
   });
 
-  // Landing on a billing page opens the group
+  // Landing on one of its pages opens the group
   useEffect(() => {
-    if (onBilling) setOpen(true);
-  }, [onBilling]);
+    if (inside) setOpen(true);
+  }, [inside]);
 
   const toggle = () =>
     setOpen((value) => {
       try {
-        localStorage.setItem(BILLING_OPEN_KEY, value ? "0" : "1");
+        localStorage.setItem(FOLD_KEY, value ? "0" : "1");
       } catch {
         // storage unavailable: the choice just isn't remembered
       }
@@ -195,9 +199,9 @@ function useBillingGroupOpen() {
 
 export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onNavigate }) {
   const groups = useNavGroups();
-  const [billingOpen, toggleBilling] = useBillingGroupOpen();
-  // Staff see only the billing group, so it never folds for them
-  const foldable = (group) => group.label === BILLING_GROUP.label && groups.length > 1 && !collapsed;
+  const { pathname } = useLocation();
+  const [foldOpen, toggleFold] = useFoldOpen(groups.find((group) => group.foldable));
+  const foldable = (group) => Boolean(group.foldable) && !collapsed;
 
   return (
     <div className="flex h-full flex-col gap-2 p-3">
@@ -212,17 +216,17 @@ export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onN
             {foldable(group) && (
               <button
                 type="button"
-                onClick={toggleBilling}
-                aria-expanded={billingOpen}
-                aria-controls="nav-billing-group"
+                onClick={toggleFold}
+                aria-expanded={foldOpen}
+                aria-controls="nav-more-group"
                 className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-0.5 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
               >
                 {group.label}
-                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", !billingOpen && "-rotate-90")} aria-hidden="true" />
+                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", !foldOpen && "-rotate-90")} aria-hidden="true" />
               </button>
             )}
-            {foldable(group) && !billingOpen ? null : (
-            <ul id={foldable(group) ? "nav-billing-group" : undefined} className="flex flex-col gap-0.5">
+            {foldable(group) && !foldOpen ? null : (
+            <ul id={foldable(group) ? "nav-more-group" : undefined} className="flex flex-col gap-0.5">
               {group.items.map((item) => {
                 const badge = item.badge === "unread" && unreadCount > 0 ? unreadCount : null;
                 return (
@@ -236,7 +240,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onN
                           cn(
                             "group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
                             collapsed && "justify-center px-0",
-                            isActive
+                            isActive || (item.match && onItem(pathname, item))
                               ? "bg-surface-2 text-fg font-medium"
                               : "text-fg-muted hover:bg-surface-2 hover:text-fg"
                           )
@@ -245,7 +249,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, unreadCount, onN
                         {({ isActive }) => (
                           <>
                             <span className="relative">
-                              <item.icon className={cn("h-4 w-4", isActive && "text-accent")} aria-hidden="true" />
+                              <item.icon className={cn("h-4 w-4", (isActive || (item.match && onItem(pathname, item))) && "text-accent")} aria-hidden="true" />
                               {collapsed && badge && (
                                 <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-accent" />
                               )}

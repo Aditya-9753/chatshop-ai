@@ -5,6 +5,8 @@ import api from "../services/api.service";
 import { API_ENDPOINTS } from "../config/api.config";
 import { ChannelStatus } from "../features/dashboard/Attention";
 import analyticsService from "../services/analytics.service";
+import { FEATURES } from "../config/features";
+import BusinessSummary from "../features/reports/BusinessSummary";
 import { Button, Card, CardBody, CardHeader, ChannelBadge, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, Tabs } from "../components/ui";
 import { ChannelSplit, ChartCard, seriesStats } from "../components/charts/Charts";
 import { formatCurrency, formatCurrencyCompact, formatDuration, formatNumber, percentChange } from "../utils/format";
@@ -52,30 +54,60 @@ function rangeFor(preset, custom) {
 }
 
 // Download the report as CSV: headline numbers, then one row per day
-function exportReport(report, range) {
+function exportReport(report, range, business) {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const day = (d) => d.toISOString().slice(0, 10);
   const last = new Date(range.end.getTime() - 1);
   const k = report.kpis;
-  const lines = [
-    ["Converzi report", `${day(range.start)} to ${day(last)}`],
-    [],
-    ["Metric", "This period", "Previous period"],
-    ["Revenue", k.revenue.current, k.revenue.previous],
-    ["Orders", k.orders.current, k.orders.previous],
-    ["Average order", Math.round(k.averageOrderValue.current), Math.round(k.averageOrderValue.previous)],
-    ["New customers", k.newCustomers.current, k.newCustomers.previous],
-    ["Messages received", k.messagesReceived.current, k.messagesReceived.previous],
-    ["Messages sent", k.messagesSent.current, k.messagesSent.previous],
-    ["Median response (min)", k.responseTimeMinutes.current ?? "", k.responseTimeMinutes.previous ?? ""],
-    [],
-    ["Date", "Revenue", "Orders", "Messages received", "Messages sent", "New customers"],
-    ...report.series.map((d) => [d.date, d.revenue, d.orders, d.messagesIn, d.messagesOut, d.newCustomers]),
-  ];
+  const b = business;
+  const lines = FEATURES.inbox
+    ? [
+        ["Converzi report", `${day(range.start)} to ${day(last)}`],
+        [],
+        ["Metric", "This period", "Previous period"],
+        ["Revenue", k.revenue.current, k.revenue.previous],
+        ["Orders", k.orders.current, k.orders.previous],
+        ["Average order", Math.round(k.averageOrderValue.current), Math.round(k.averageOrderValue.previous)],
+        ["New customers", k.newCustomers.current, k.newCustomers.previous],
+        ["Messages received", k.messagesReceived.current, k.messagesReceived.previous],
+        ["Messages sent", k.messagesSent.current, k.messagesSent.previous],
+        ["Median response (min)", k.responseTimeMinutes.current ?? "", k.responseTimeMinutes.previous ?? ""],
+        [],
+        ["Date", "Revenue", "Orders", "Messages received", "Messages sent", "New customers"],
+        ...report.series.map((d) => [d.date, d.revenue, d.orders, d.messagesIn, d.messagesOut, d.newCustomers]),
+      ]
+    : [
+        ["Converzi report", `${day(range.start)} to ${day(last)}`],
+        [],
+        ...(b
+          ? [
+              ["Business", "Amount (₹)"],
+              ["Total sales (cash + udhaar)", b.sales.total],
+              ["Received", b.sales.received],
+              ["On udhaar", b.sales.onUdhaar],
+              ["Bills", b.sales.bills],
+              ["Gross profit (before expenses)", b.profit.grossProfit ?? "no cost prices"],
+              ["Margin %", b.profit.marginPct ?? ""],
+              ["Sales counted for profit %", b.profit.coveragePct],
+              ["Customers owe you (today)", b.udhaar.total],
+              ["You owe suppliers (today)", b.payable.total],
+              ["Stock value at cost (today)", b.stock.value],
+              [],
+            ]
+          : []),
+        ["Metric", "This period", "Previous period"],
+        ["Paid sales", k.revenue.current, k.revenue.previous],
+        ["Bills", k.orders.current, k.orders.previous],
+        ["Average bill", Math.round(k.averageOrderValue.current), Math.round(k.averageOrderValue.previous)],
+        ["New customers", k.newCustomers.current, k.newCustomers.previous],
+        [],
+        ["Date", "Paid sales", "Bills", "New customers"],
+        ...report.series.map((d) => [d.date, d.revenue, d.orders, d.newCustomers]),
+      ];
   const blob = new Blob([lines.map((row) => row.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `analytics-${day(range.start)}-to-${day(last)}.csv`;
+  link.download = `report-${day(range.start)}-to-${day(last)}.csv`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -110,9 +142,11 @@ const Analytics = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [channels, setChannels] = useState(null);
+  const [business, setBusiness] = useState(null);
 
-  // Connection status per channel, for the Platform status card
+  // Connection status per channel, for the Platform status card (inbox only)
   useEffect(() => {
+    if (!FEATURES.inbox) return;
     api
       .get(API_ENDPOINTS.USER.PROFILE)
       .then((res) => {
@@ -134,8 +168,13 @@ const Analytics = () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await analyticsService.getReport(range);
+      const [response, money] = await Promise.all([
+        analyticsService.getReport(range),
+        // The business card failing shouldn't hide the rest of the report
+        analyticsService.getBusiness(range).catch(() => null),
+      ]);
       setReport(response.data);
+      setBusiness(money?.data || null);
     } catch (err) {
       setError(err.message || "Please try again.");
     } finally {
@@ -165,10 +204,10 @@ const Analytics = () => {
   return (
     <div>
       <PageHeader
-        title="Analytics"
-        description="Sales and conversations for any period, compared with the period before."
+        title="Reports"
+        description={FEATURES.inbox ? "Sales and conversations for any period, compared with the period before." : "Sales, profit and money owed for any period."}
         actions={
-          <Button variant="secondary" icon={Download} disabled={!report || !range} onClick={() => exportReport(report, range)}>
+          <Button variant="secondary" icon={Download} disabled={!report || !range} onClick={() => exportReport(report, range, business)}>
             Export
           </Button>
         }
@@ -204,16 +243,19 @@ const Analytics = () => {
 
       {error && !report ? (
         <Card>
-          <ErrorState title="Couldn't load analytics" description={error} onRetry={load} />
+          <ErrorState title="Couldn't load reports" description={error} onRetry={load} />
         </Card>
       ) : (
         <div className={loading && report ? "opacity-60 transition-opacity" : "transition-opacity"} aria-busy={loading}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-            <StatCard label="Revenue" icon={IndianRupee} loading={initial} value={formatCurrency(kpi("revenue").current)} delta={delta("revenue")} deltaLabel={deltaLabel} />
-            <StatCard label="Orders" icon={ShoppingCart} loading={initial} value={formatNumber(kpi("orders").current)} delta={delta("orders")} deltaLabel={deltaLabel} />
-            <StatCard label="Average order" icon={Receipt} loading={initial} value={formatCurrency(kpi("averageOrderValue").current)} delta={delta("averageOrderValue")} deltaLabel={deltaLabel} />
+          {!FEATURES.inbox && <BusinessSummary data={business} loading={initial} />}
+          {!FEATURES.inbox && <h2 className="mb-3 text-sm font-semibold text-fg">Compared with the previous {days} days</h2>}
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${FEATURES.inbox ? "xl:grid-cols-3 2xl:grid-cols-6" : "xl:grid-cols-4"}`}>
+            <StatCard label={FEATURES.inbox ? "Revenue" : "Paid sales"} icon={IndianRupee} loading={initial} value={formatCurrency(kpi("revenue").current)} delta={delta("revenue")} deltaLabel={deltaLabel} />
+            <StatCard label={FEATURES.inbox ? "Orders" : "Bills"} icon={ShoppingCart} loading={initial} value={formatNumber(kpi("orders").current)} delta={delta("orders")} deltaLabel={deltaLabel} />
+            <StatCard label={FEATURES.inbox ? "Average order" : "Average bill"} icon={Receipt} loading={initial} value={formatCurrency(kpi("averageOrderValue").current)} delta={delta("averageOrderValue")} deltaLabel={deltaLabel} />
             <StatCard label="New customers" icon={UserPlus} loading={initial} value={formatNumber(kpi("newCustomers").current)} delta={delta("newCustomers")} deltaLabel={deltaLabel} />
-            <StatCard label="Messages received" icon={MessageSquare} loading={initial} value={formatNumber(kpi("messagesReceived").current)} delta={delta("messagesReceived")} deltaLabel={deltaLabel} />
+            {FEATURES.inbox && <StatCard label="Messages received" icon={MessageSquare} loading={initial} value={formatNumber(kpi("messagesReceived").current)} delta={delta("messagesReceived")} deltaLabel={deltaLabel} />}
+            {FEATURES.inbox && (
             <StatCard
               label="Median response"
               icon={Clock}
@@ -223,6 +265,7 @@ const Analytics = () => {
               deltaLabel={deltaLabel}
               invertDelta
             />
+            )}
           </div>
 
           {initial ? (
@@ -234,8 +277,8 @@ const Analytics = () => {
             <>
               <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
                 <ChartCard
-                  title="Revenue per day"
-                  description="Paid orders, excluding cancelled."
+                  title={FEATURES.inbox ? "Revenue per day" : "Paid sales per day"}
+                  description={FEATURES.inbox ? "Paid orders, excluding cancelled." : "Paid bills, excluding cancelled. Udhaar counts once it's paid."}
                   data={report.series}
                   series={[{ key: "revenue", label: "Revenue", color: "var(--chart-1)" }]}
                   format={(v) => formatCurrency(v)}
@@ -248,8 +291,8 @@ const Analytics = () => {
                   ]}
                 />
                 <ChartCard
-                  title="Orders per day"
-                  description="Every order except cancelled ones."
+                  title={FEATURES.inbox ? "Orders per day" : "Bills per day"}
+                  description={FEATURES.inbox ? "Every order except cancelled ones." : "Every bill except cancelled ones, paid or udhaar."}
                   data={report.series}
                   series={[{ key: "orders", label: "Orders", color: "var(--chart-1)" }]}
                   format={formatNumber}
@@ -260,6 +303,7 @@ const Analytics = () => {
                     { label: "Days with orders", value: `${stats.orders.activeDays} of ${report.series.length}` },
                   ]}
                 />
+                {FEATURES.inbox && (
                 <ChartCard
                   title="Messages per day"
                   description="Received from customers and sent by you, stacked."
@@ -276,9 +320,10 @@ const Analytics = () => {
                     { label: "Median reply time", value: formatDuration(kpi("responseTimeMinutes").current) },
                   ]}
                 />
+                )}
                 <ChartCard
                   title="New customers per day"
-                  description="People who messaged or bought from you for the first time."
+                  description={FEATURES.inbox ? "People who messaged or bought from you for the first time." : "Customers added for the first time."}
                   data={report.series}
                   series={[{ key: "newCustomers", label: "New customers", color: "var(--chart-2)" }]}
                   format={formatNumber}
@@ -289,15 +334,17 @@ const Analytics = () => {
                 />
               </div>
 
-              <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <div className={`mt-6 grid grid-cols-1 gap-6 ${FEATURES.inbox ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+                {FEATURES.inbox && (
                 <Card>
                   <CardHeader title="Revenue by channel" description="Where paid orders came from" />
                   <CardBody>
                     <ChannelSplit rows={report.channels} valueKey="revenue" format={(v) => formatCurrency(v)} />
                   </CardBody>
                 </Card>
+                )}
                 <Card>
-                  <CardHeader title="Top products" description="By revenue in this period" />
+                  <CardHeader title={FEATURES.inbox ? "Top products" : "Best-selling items"} description="By paid sales in this period" />
                   <CardBody>
                     <RankedList
                       rows={report.topProducts}
@@ -311,7 +358,7 @@ const Analytics = () => {
                   </CardBody>
                 </Card>
                 <Card>
-                  <CardHeader title="Top customers" description="By revenue in this period" />
+                  <CardHeader title="Top customers" description="By paid sales in this period" />
                   <CardBody>
                     <RankedList
                       rows={report.topCustomers}
@@ -319,7 +366,7 @@ const Analytics = () => {
                       render={(c) => (
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-fg">{c.name}</span>
-                          <ChannelBadge platform={c.platform} compact />
+                          {FEATURES.inbox && <ChannelBadge platform={c.platform} compact />}
                         </span>
                       )}
                     />
@@ -327,6 +374,7 @@ const Analytics = () => {
                 </Card>
               </div>
 
+              {FEATURES.inbox && (
               <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <Card>
                   <CardHeader title="Customers by channel" description={`All customers · ${formatNumber(report.channels.reduce((sum, c) => sum + c.customers, 0))} in total`} />
@@ -350,13 +398,14 @@ const Analytics = () => {
                   </CardBody>
                 </Card>
               </div>
+              )}
 
-              {report.series.every((d) => !d.revenue && !d.messagesIn && !d.messagesOut) && (
+              {report.series.every((d) => !d.revenue && !d.orders && !d.messagesIn && !d.messagesOut) && (
                 <Card className="mt-6">
                   <EmptyState
                     icon={CalendarDays}
                     title="Nothing happened in this period"
-                    description="Pick a longer range, or connect a channel to start receiving messages."
+                    description={FEATURES.inbox ? "Pick a longer range, or connect a channel to start receiving messages." : "Pick a longer range, or make a bill from WhatsApp or New bill."}
                   />
                 </Card>
               )}

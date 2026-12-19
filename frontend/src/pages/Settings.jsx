@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { CreditCard, Lock, Paintbrush, Plug, Sparkles, User, Users } from "lucide-react";
 import api from "../services/api.service";
 import { API_ENDPOINTS } from "../config/api.config";
+import { FEATURES } from "../config/features";
 import { Card, cn, ErrorState, PageHeader, Skeleton } from "../components/ui";
 import ProfileSettings from "../features/settings/ProfileSettings";
 import ChannelSettings from "../features/settings/ChannelSettings";
@@ -12,20 +13,25 @@ import InvoiceDesigner from "../features/settings/InvoiceDesigner";
 
 const SECTIONS = [
   { value: "profile", label: "Profile", icon: User, component: ProfileSettings },
-  { value: "invoice-design", label: "Customize Invoice Design", icon: Paintbrush, component: InvoiceDesigner },
-  { value: "channels", label: "Integrations", icon: Plug, component: ChannelSettings },
-  { value: "ai", label: "AI replies", icon: Sparkles, component: AiSettings },
+  // Order invoice design, customer-chat channels and auto-replies belong to
+  // the inbox: hidden with it (sale bills are set up in Bill settings)
+  { value: "invoice-design", label: "Customize Invoice Design", icon: Paintbrush, component: InvoiceDesigner, inboxOnly: true },
+  { value: "channels", label: "Integrations", icon: Plug, component: ChannelSettings, inboxOnly: true },
+  { value: "ai", label: "AI replies", icon: Sparkles, component: AiSettings, inboxOnly: true },
   { value: "billing", label: "Plan & billing", icon: CreditCard, component: PlanBilling },
-  { value: "team", label: "Team", icon: Users, component: TeamSettings },
+  // Placeholder; staff are managed in Staff (billing)
+  { value: "team", label: "Team", icon: Users, component: TeamSettings, inboxOnly: true },
   { value: "security", label: "Security", icon: Lock, component: SecuritySettings },
 ];
+
+const VISIBLE = SECTIONS.filter((section) => FEATURES.inbox || !section.inboxOnly);
 
 const Settings = () => {
   const [params, setParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState(null);
 
-  const active = SECTIONS.find((s) => s.value === params.get("tab")) || SECTIONS[0];
+  const active = VISIBLE.find((s) => s.value === params.get("tab")) || VISIBLE[0];
   // The WhatsApp Assistant moved to Inbox → WhatsApp Assistant
   const movedToAssistant = params.get("tab") === "assistant";
   const Section = active.component;
@@ -52,7 +58,7 @@ const Settings = () => {
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:w-52 lg:shrink-0">
           <ul className="flex gap-1 overflow-x-auto scrollbar-none lg:flex-col">
-            {SECTIONS.map((section) => {
+            {VISIBLE.map((section) => {
               const selected = section.value === active.value;
               return (
                 <li key={section.value}>

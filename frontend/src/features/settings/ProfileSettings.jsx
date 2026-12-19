@@ -14,6 +14,7 @@ const DEFAULT_BUSINESS = {
   website: "",
   address: "",
   gstNumber: "",
+  upiId: "",
   businessEmail: "",
   businessPhone: "",
   description: "",
@@ -272,6 +273,7 @@ export default function ProfileSettings({ profile, onProfileChange }) {
             <Input label="Business email" type="email" value={business.businessEmail} onChange={setBizField("businessEmail")} placeholder="orders@yourshop.com" />
             <Input label="Business phone" type="tel" value={business.businessPhone} onChange={setBizField("businessPhone")} placeholder="+91 …" />
           </div>
+          <Input label="UPI ID" value={business.upiId} onChange={setBizField("upiId")} placeholder="yourshop@okaxis" inputClassName="font-mono" hint="Udhaar reminders carry a pay link to this UPI ID" />
           <Textarea label="Address" rows={2} value={business.address} onChange={setBizField("address")} />
           <Textarea label="About the business" rows={3} value={business.description} onChange={setBizField("description")} placeholder="What you sell and who you sell to" />
         </CardBody>

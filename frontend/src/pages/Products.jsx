@@ -171,7 +171,7 @@ const Products = () => {
     if (editing) {
       const response = await productService.updateProduct(editing._id, data);
       setProducts((list) => list.map((p) => (p._id === editing._id ? response.data : p)));
-      toast.success("Product updated");
+      toast.success("Item updated");
     } else {
       const response = await productService.createProduct(data);
       setProducts((list) => [response.data, ...list]);
@@ -183,9 +183,9 @@ const Products = () => {
     try {
       await productService.deleteProduct(deleting._id);
       setProducts((list) => list.filter((p) => p._id !== deleting._id));
-      toast.success("Product deleted");
+      toast.success("Item deleted");
     } catch (err) {
-      toast.error(err.message || "Couldn't delete the product");
+      toast.error(err.message || "Couldn't delete the item");
     } finally {
       setDeleting(null);
     }
@@ -195,12 +195,12 @@ const Products = () => {
   const emptyState = (
     <EmptyState
       icon={filtersActive ? Search : Package}
-      title={filtersActive ? "No products match" : "No products yet"}
-      description={filtersActive ? "Try another search or filter." : "Add products to send them in chat and add them to orders."}
+      title={filtersActive ? "No items match" : "No items yet"}
+      description={filtersActive ? "Try another search or filter." : "Add the items you sell to put them on bills and orders."}
       action={
         !filtersActive && (
           <Button size="sm" icon={Plus} onClick={() => setParams({ new: "1" })}>
-            Add product
+            Add item
           </Button>
         )
       }
@@ -210,7 +210,7 @@ const Products = () => {
   const columns = [
     {
       key: "name",
-      header: "Product",
+      header: "Item",
       sortable: true,
       cell: (p) => (
         <span className="flex items-center gap-3">
@@ -230,11 +230,11 @@ const Products = () => {
   return (
     <div>
       <PageHeader
-        title="Products"
-        description="Your catalog: send products in chat and add them to orders."
+        title="Items"
+        description="Everything you sell, with price and stock. Used on bills and orders."
         actions={
           <Button icon={Plus} onClick={() => setParams({ new: "1" })}>
-            Add product
+            Add item
           </Button>
         }
       />
@@ -247,7 +247,7 @@ const Products = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name or SKU"
-            aria-label="Search products"
+            aria-label="Search items"
             className="h-9 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-fg outline-none focus:border-accent focus:ring-3 focus:ring-accent/15"
           />
         </div>
@@ -298,7 +298,7 @@ const Products = () => {
             { label: "Edit", icon: Pencil, onSelect: () => setEditing(p) },
             { label: "Delete", icon: Trash2, danger: true, onSelect: () => setDeleting(p) },
           ]}
-          empty={{ icon: Package, title: "No products yet", description: "Add products to send them in chat and add them to orders." }}
+          empty={{ icon: Package, title: "No items yet", description: "Add the items you sell to put them on bills and orders." }}
           pageSize={20}
         />
       ) : state.loading ? (
@@ -309,7 +309,7 @@ const Products = () => {
         </div>
       ) : state.error ? (
         <Card>
-          <ErrorState title="Couldn't load products" description={state.error} onRetry={load} />
+          <ErrorState title="Couldn't load items" description={state.error} onRetry={load} />
         </Card>
       ) : visible.length === 0 ? (
         <Card>{emptyState}</Card>
@@ -327,7 +327,7 @@ const Products = () => {
         onOpenChange={(open) => !open && setDeleting(null)}
         title={`Delete ${deleting?.name}?`}
         description="It will be removed from your catalog. Existing orders keep their line items."
-        confirmLabel="Delete product"
+        confirmLabel="Delete item"
         onConfirm={remove}
       />
     </div>

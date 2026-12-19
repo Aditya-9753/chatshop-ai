@@ -20,6 +20,12 @@ class AnalyticsService {
     return await api.get(`${API_ENDPOINTS.ANALYTICS.REPORT}?${params}`);
   }
 
+  // Sales (cash + udhaar), gross profit, udhaar, supplier dues, stock value
+  async getBusiness({ start, end }) {
+    const params = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
+    return await api.get(`${API_ENDPOINTS.ANALYTICS.BUSINESS}?${params}`);
+  }
+
   async getCustomerAnalytics() {
     return await api.get(API_ENDPOINTS.ANALYTICS.CUSTOMERS);
   }

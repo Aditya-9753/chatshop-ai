@@ -21,6 +21,8 @@ const configured = () => Boolean(config().phoneNumberId && config().accessToken)
 // keep AI calls fast and cheap)
 const ALLOWED_MEDIA = {
   image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 5 * 1024 * 1024 },
+  // Supplier bills sent as a file: PDF, or a photo sent as a document
+  document: { types: ["application/pdf", "image/jpeg", "image/png", "image/webp"], maxBytes: Math.max(1, Number(process.env.PURCHASE_MAX_FILE_MB) || 10) * 1024 * 1024 },
   audio: { types: ["audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "audio/wav", "audio/webm"], maxBytes: 16 * 1024 * 1024 },
 };
 
@@ -60,6 +62,21 @@ const sendButtons = (to, text, buttons) =>
       type: "button",
       body: { text: clip(text, 1024) },
       action: { buttons: buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id, title: b.title.slice(0, 20) } })) },
+    },
+  });
+
+// A pick-one list (up to 10 rows: { id, title ≤ 24, description ≤ 72 })
+const sendList = (to, text, buttonLabel, rows) =>
+  post({
+    to,
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: clip(text, 4096) },
+      action: {
+        button: String(buttonLabel).slice(0, 20),
+        sections: [{ title: "Options", rows: rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24), ...(r.description && { description: r.description.slice(0, 72) }) })) }],
+      },
     },
   });
 
@@ -152,4 +169,4 @@ async function downloadMedia(mediaId, kind) {
   }
 }
 
-module.exports = { config, configured, ALLOWED_MEDIA, sendText, sendButtons, sendDocument, sendOtp, markRead, downloadMedia };
+module.exports = { config, configured, ALLOWED_MEDIA, sendText, sendButtons, sendList, sendDocument, sendOtp, markRead, downloadMedia };

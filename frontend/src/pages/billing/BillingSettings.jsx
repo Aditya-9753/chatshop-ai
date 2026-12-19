@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { FEATURES } from "../../config/features";
 import { Bell, KeyRound, Pencil, Plus, Store as StoreIcon } from "lucide-react";
 import {
   Alert,
@@ -47,14 +48,34 @@ function useSaver() {
 
 // ---------- Shop details (printed on invoices) ----------
 
+// Common terms a dukaan prints; tapping one adds it to the list
+const SUGGESTED_TERMS = [
+  "Goods once sold will not be taken back or exchanged.",
+  "Exchange within 7 days with bill and original packing.",
+  "Warranty as per manufacturer terms only.",
+  "Interest @18% p.a. on payments not made by the due date.",
+  "Subject to local jurisdiction.",
+];
+const TERMS_MAX = 1000;
+
 function ShopTab() {
   const { tenant, can, reload } = useBilling();
-  const [form, setForm] = useState({ name: tenant.name || "", legalName: tenant.legalName || "", gstin: tenant.gstin || "", stateCode: tenant.stateCode || "", address: tenant.address || "", phone: tenant.phone || "" });
+  const [form, setForm] = useState({
+    name: tenant.name || "",
+    legalName: tenant.legalName || "",
+    gstin: tenant.gstin || "",
+    stateCode: tenant.stateCode || "",
+    address: tenant.address || "",
+    phone: tenant.phone || "",
+    invoiceTerms: tenant.invoiceTerms || "",
+  });
   const saver = useSaver();
   const editable = can("settings.tenant");
+  const termLines = form.invoiceTerms.split("\n").map((t) => t.trim()).filter(Boolean);
+  const addTerm = (term) => setForm((f) => ({ ...f, invoiceTerms: [...f.invoiceTerms.split("\n").map((t) => t.trim()).filter(Boolean), term].join("\n") }));
   return (
     <Card>
-      <CardHeader title="Shop details" description="Printed at the top of every GST invoice" />
+      <CardHeader title="Shop details" description="Printed at the top of every bill" />
       <CardBody className="grid gap-3 sm:grid-cols-2">
         <Input label="Shop name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} />
         <Input label="Legal name" value={form.legalName} onChange={(e) => setForm({ ...form, legalName: e.target.value })} disabled={!editable} />
@@ -62,6 +83,34 @@ function ShopTab() {
         <Input label="GST state code" value={form.stateCode} onChange={(e) => setForm({ ...form, stateCode: e.target.value.replace(/\D/g, "") })} maxLength={2} disabled={!editable} />
         <Textarea label="Address" rows={2} className="sm:col-span-2" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} disabled={!editable} />
         <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} disabled={!editable} />
+
+        <div className="sm:col-span-2 mt-2 border-t border-line pt-4">
+          <Textarea
+            label="Terms & conditions"
+            hint={`Printed at the bottom of every bill, one point per line. New bills use these; old bills keep theirs. ${form.invoiceTerms.length}/${TERMS_MAX}`}
+            rows={4}
+            maxLength={TERMS_MAX}
+            placeholder={"Goods once sold will not be taken back.\nSubject to local jurisdiction."}
+            value={form.invoiceTerms}
+            onChange={(e) => setForm({ ...form, invoiceTerms: e.target.value })}
+            disabled={!editable}
+          />
+          {editable && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {SUGGESTED_TERMS.filter((t) => !termLines.includes(t)).map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => addTerm(term)}
+                  className="rounded-full border border-line px-2.5 py-1 text-xs text-fg-muted hover:border-line-strong hover:text-fg transition-colors"
+                >
+                  + {term}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {saver.error && <ErrorList error={saver.error} className="sm:col-span-2" />}
         {editable && (
           <div className="sm:col-span-2">
@@ -201,11 +250,14 @@ function RulesTab() {
           </Button>
         )}
       </div>
+{FEATURES.emi && (
       <Alert tone="info">
         Set by the platform (Super Admin): rate {p.emi.minRatePct}%–{p.emi.maxRatePct}%, tenures {p.emi.allowedTenures.join(", ")} months, EMI up to {inr(p.emi.maxPrincipal, { whole: true })}, cash below {inr(p.cashLimitPerTxn, { whole: true })} per sale, KYC above {inr(p.kycRequiredAbove, { whole: true })}, foreclosure charge {p.emi.foreclosureChargePct}%, interest GST {p.gst.interestMode.replace(/_/g, " ").toLowerCase()}.
       </Alert>
+)}
 
       <div className="grid gap-4 lg:grid-cols-2">
+{FEATURES.emi && (
         <Card>
           <CardHeader title="Shop EMI" />
           <CardBody className="grid gap-3 sm:grid-cols-2">
@@ -229,7 +281,9 @@ function RulesTab() {
             </div>
           </CardBody>
         </Card>
+)}
 
+{FEATURES.emi && (
         <Card>
           <CardHeader title="Late fee" description="Charged once per installment after the grace days" />
           <CardBody className="grid gap-3 sm:grid-cols-2">
@@ -243,6 +297,7 @@ function RulesTab() {
             <Input label="Cap (₹)" value={form.cap} onChange={set("cap")} disabled={!editable} />
           </CardBody>
         </Card>
+)}
 
         <Card>
           <CardHeader title="Card & UPI fees (MDR)" description="What the gateway keeps; 18% GST is added on the fee" />
@@ -253,6 +308,7 @@ function RulesTab() {
           </CardBody>
         </Card>
 
+{FEATURES.emi && (
         <Card>
           <CardHeader title="Reminders" description="Sent from your WhatsApp; they show in the inbox" />
           <CardBody className="grid gap-3 sm:grid-cols-2">
@@ -263,6 +319,7 @@ function RulesTab() {
             <Select label="Channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} options={[{ value: "WHATSAPP", label: "WhatsApp" }, { value: "SMS", label: "SMS (no provider yet)" }]} disabled={!editable} />
           </CardBody>
         </Card>
+)}
 
         <Card>
           <CardHeader title="Pay later (udhaar)" description="Sell now, collect the rest by a due date" />
@@ -335,8 +392,8 @@ function Page() {
   const tabs = [
     can("settings.read") && { value: "shop", label: "Shop" },
     can("settings.read") && { value: "stores", label: "Stores" },
-    can("settings.read") && { value: "rules", label: "EMI rules" },
-    can("settings.read") && { value: "reminders", label: "Reminders" },
+    can("settings.read") && { value: "rules", label: FEATURES.emi ? "EMI rules" : "Payment rules" },
+    FEATURES.emi && can("settings.read") && { value: "reminders", label: "Reminders" },
     user?.role === "staff" && { value: "account", label: "My account" },
   ].filter(Boolean);
   const tab = tabs.find((t) => t.value === params.get("tab"))?.value || tabs[0]?.value;
@@ -345,7 +402,7 @@ function Page() {
     <>
       {tabs.length > 1 ? (
         <>
-          <PageHeader title="Billing settings" description="Shop details, stores and the EMI rules" />
+          <PageHeader title="Bill settings" description={FEATURES.emi ? "Shop details and terms printed on every bill, stores and EMI rules" : "Shop details and terms printed on every bill, stores and payment rules"} />
           <Tabs className="mb-5" tabs={tabs} value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} label="Settings sections" />
         </>
       ) : (

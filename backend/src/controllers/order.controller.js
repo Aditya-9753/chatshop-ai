@@ -30,7 +30,10 @@ exports.getOrder = async (req, res) => {
 // @desc    Create new order
 exports.createOrder = async (req, res) => {
   try {
-    const order = await orderService.createOrder(req.user._id, req.body);
+    // The id and the profit snapshot are set only by server-side callers
+    const { _id, ...body } = req.body || {};
+    if (Array.isArray(body.items)) body.items = body.items.map(({ netPaise, costPaise, ...item }) => item);
+    const order = await orderService.createOrder(req.user._id, body);
     return ResponseHandler.created(res, order, "Order created successfully");
   } catch (error) {
     console.error("Create order error:", error);

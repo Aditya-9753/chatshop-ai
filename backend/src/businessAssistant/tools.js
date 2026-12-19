@@ -5,12 +5,19 @@ const Customer = require("../models/Customer.model");
 const Order = require("../models/Order.model");
 const User = require("../models/User.model");
 const reportService = require("../services/report.service");
+const businessService = require("../services/business.service");
 const productService = require("../services/product.service");
 const customerService = require("../services/customer.service");
 const orderService = require("../services/order.service");
 const { REVENUE_MATCH, ORDER_MATCH } = require("../utils/revenue");
 const { prepareBill, createBill, fmt } = require("./billing");
+const pricing = require("../pricing/pricing.service");
+const stockService = require("../inventory/stock.service");
+const { allowsDecimal, qtyProblem } = require("../inventory/units");
 const pdf = require("./pdf");
+const { PURCHASE_TOOLS, PURCHASE_EXECUTORS } = require("./purchaseTools");
+const { SHOP_TOOLS, SHOP_EXECUTORS } = require("./shopTools");
+const { MONEY_TOOLS, MONEY_EXECUTORS } = require("./moneyTools");
 
 // The only things the AI can do. Every tool:
 //  - runs for ctx.userId (the shop the verified WhatsApp number belongs to);
@@ -47,7 +54,8 @@ async function purchaseTotals(userId, customerIds) {
         _id: "$customerId",
         orders: { $sum: 1 },
         purchased: { $sum: "$total" },
-        paid: { $sum: { $cond: [{ $eq: ["$paymentStatus", REVENUE_MATCH.paymentStatus] }, "$total", 0] } },
+        // Part payments on an unpaid bill (udhaar) count as paid
+        paid: { $sum: { $cond: [{ $eq: ["$paymentStatus", REVENUE_MATCH.paymentStatus] }, "$total", { $divide: [{ $ifNull: ["$amountPaidPaise", 0] }, 100] }] } },
         lastOrder: { $max: "$createdAt" },
       },
     },
@@ -69,7 +77,31 @@ const customerView = (c, totals) => {
   };
 };
 
-const productView = (p) => ({ id: String(p._id), name: p.name, stock: p.stock || 0, price: p.price, sku: p.sku || null, category: p.category || null, active: p.isActive !== false });
+// Prices in rupees per base unit. This chat is the owner's own, so the
+// purchase cost is included (never put it in anything sent to a customer)
+const productView = (p) => {
+  const cost = pricing.costPerBasePaise(p);
+  return {
+    id: String(p._id),
+    name: p.name,
+    stock: p.stock || 0,
+    unit: p.baseUnit || "pc",
+    packs: (p.units || []).map((u) => `${u.name} = ${u.factor} ${p.baseUnit || "pc"}`),
+    price: p.price,
+    wholesalePrice: Number.isInteger(p.wholesalePricePaise) ? p.wholesalePricePaise / 100 : null,
+    purchaseCost: cost === null ? null : cost / 100,
+    sku: p.sku || null,
+    category: p.category || null,
+    active: p.isActive !== false,
+  };
+};
+
+// A stock number the owner gave, checked against the product's unit
+function checkStockNumber(product, n) {
+  if (n === 0) return;
+  const problem = qtyProblem(Math.abs(n), { decimal: allowsDecimal(product) });
+  if (problem) throw new ToolError(`${product.name}: ${problem}.`);
+}
 
 async function ownProduct(userId, productId) {
   const product = await Product.findOne({ _id: productId, userId });
@@ -144,26 +176,14 @@ function periodRange(period, from, to) {
 async function salesFor(userId, period, from, to) {
   const { start, end, label } = periodRange(period, from, to);
   const report = await reportService.report(userId, { start: start.toISOString(), end: end.toISOString(), tz: "Asia/Kolkata" });
-  const uid = new mongoose.Types.ObjectId(String(userId));
-
-  // Profit only from items whose product has a cost price
-  const [profit] = await Order.aggregate([
-    { $match: { userId: uid, createdAt: { $gte: start, $lt: end }, ...REVENUE_MATCH } },
-    { $unwind: "$items" },
-    { $lookup: { from: "products", localField: "items.productId", foreignField: "_id", as: "product" } },
-    { $set: { cost: { $first: "$product.costPrice" }, line: { $ifNull: ["$items.total", { $multiply: ["$items.price", "$items.quantity"] }] } } },
-    // Only lines whose product has a numeric cost price count towards profit
-    { $set: { costed: { $in: [{ $type: "$cost" }, ["double", "int", "long", "decimal"]] } } },
-    {
-      $group: {
-        _id: null,
-        itemRevenue: { $sum: "$line" },
-        costedRevenue: { $sum: { $cond: ["$costed", "$line", 0] } },
-        cost: { $sum: { $cond: ["$costed", { $multiply: ["$cost", "$items.quantity"] }, 0] } },
-      },
-    },
-  ]);
-  const coverage = profit?.itemRevenue ? profit.costedRevenue / profit.itemRevenue : 0;
+  // Gross profit (shared with the dashboard's Reports): paid bills only here,
+  // like the revenue the assistant reports
+  const p = await businessService.profitFor(userId, { start, end, match: REVENUE_MATCH });
+  const profit = { itemRevenue: p.salesWithoutGst, costedRevenue: p.costedSales, cost: p.cost, legacyRevenue: p.legacySales };
+  const coverage = p.salesWithoutGst ? p.costedSales / p.salesWithoutGst : 0;
+  const spent = await require("../expenses/expense.service").totalFor(userId, { start, end });
+  const expenses = Math.round(spent.totalPaise) / 100;
+  const grossProfit = Math.round((profit.costedRevenue - profit.cost) * 100) / 100;
 
   return {
     period: label,
@@ -176,12 +196,22 @@ async function salesFor(userId, period, from, to) {
     profit:
       coverage > 0
         ? {
-            grossProfit: Math.round((profit.costedRevenue - profit.cost) * 100) / 100,
+            grossProfit,
+            expenses,
+            netProfit: Math.round((grossProfit - expenses) * 100) / 100,
             basedOnSalesWorth: Math.round(profit.costedRevenue * 100) / 100,
             coveragePct: Math.round(coverage * 100),
-            note: coverage < 1 ? "Only items with a cost price are counted; add cost prices to products for full profit." : "Expenses (rent, salaries) aren't recorded in Converzi, so this is gross profit.",
+            note: [
+              coverage < 1 ? "Only items with a cost price are counted; add cost prices to products for full profit." : null,
+              "Net profit = gross profit − shop expenses recorded for the period (rent, salary, bijli…).",
+              "GST bills count their value without GST.",
+              profit.legacyRevenue > 0 ? "Bills from before cost tracking use today's cost price." : null,
+            ]
+              .filter(Boolean)
+              .join(" "),
           }
-        : { note: "No cost prices recorded, so profit can't be calculated. Add each product's cost price to see profit." },
+        : { expenses, note: "No cost prices recorded, so profit can't be calculated. Add each product's cost price to see profit." },
+    expensesByCategory: spent.byCategory.map((c) => ({ category: c.label, amount: Math.round(c.totalPaise) / 100 })),
     note: "Revenue counts paid orders, excluding cancelled ones.",
   };
 }
@@ -191,6 +221,24 @@ const shopInfo = async (userId) => {
   const info = user?.businessInfo || {};
   return { name: info.businessName || user?.name, address: info.address, phone: info.businessPhone || user?.phone, gstNumber: info.gstNumber };
 };
+
+// The shop details printed on bills: the billing shop (Tenant) when there is
+// one, else the profile. Terms are one point per line.
+async function billDetails(userId) {
+  const { Tenant } = require("../emi/models/platform");
+  const [user, tenant] = await Promise.all([User.findById(userId).select("name phone businessInfo").lean(), Tenant.findById(userId).lean()]);
+  const info = user?.businessInfo || {};
+  return {
+    shopName: tenant?.name || info.businessName || user?.name || "",
+    address: tenant?.address ?? info.address ?? "",
+    phone: tenant?.phone || info.businessPhone || user?.phone || "",
+    upiId: info.upiId || "",
+    terms: String(tenant?.invoiceTerms || "").split("\n").map((t) => t.trim()).filter(Boolean),
+  };
+}
+
+const UPI_ID = /^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
+const SHOP_FIELDS = { shopName: "Shop name", address: "Address", phone: "Phone", upiId: "UPI ID" };
 
 const attach = (ctx, buffer, fileName, caption) => ctx.attachments.push({ buffer, fileName, caption });
 
@@ -250,25 +298,27 @@ const TOOLS = [
       type: "object",
       properties: {
         productId: { type: "string" },
-        newStock: { type: "integer", description: "Set stock to this number" },
-        change: { type: "integer", description: "Add (positive) or remove (negative) units" },
+        newStock: { type: "number", description: "Set stock to this number, in the product's unit (decimals for kg/litre)" },
+        change: { type: "number", description: "Add (positive) or remove (negative), in the product's unit" },
       },
       required: ["productId"],
     },
     schema: z
-      .object({ productId: objectId, newStock: z.number().int().min(0).max(1000000).optional(), change: z.number().int().min(-1000000).max(1000000).optional() })
+      .object({ productId: objectId, newStock: z.number().min(0).max(1000000).optional(), change: z.number().min(-1000000).max(1000000).optional() })
       .refine((a) => (a.newStock === undefined) !== (a.change === undefined), "Give either newStock or change"),
     prepare: async (ctx, { productId, newStock, change }) => {
       const product = await ownProduct(ctx.userId, productId);
       if (product.serialized) throw new ToolError(`${product.name} is counted by IMEI/serial number; add or sell units in EMI & Billing → Stock.`);
       const from = product.stock || 0;
-      const to = newStock !== undefined ? newStock : from + change;
+      checkStockNumber(product, newStock !== undefined ? newStock : change);
+      const to = Math.round((newStock !== undefined ? newStock : from + change) * 1000) / 1000;
       if (to < 0) throw new ToolError(`Stock can't go below 0 (current stock is ${from}).`);
       if (to === from) throw new ToolError(`${product.name} already has ${from} in stock.`);
+      const unit = product.baseUnit && product.baseUnit !== "pc" ? ` ${product.baseUnit}` : "";
       return {
         actionType: "update_stock",
         payload: { productId: String(product._id), name: product.name, from, to },
-        summary: `📦 ${product.name}\nCurrent stock: ${from}\nNew stock: ${to}`,
+        summary: `📦 ${product.name}\nCurrent stock: ${from}${unit}\nNew stock: ${to}${unit}`,
       };
     },
   },
@@ -283,7 +333,7 @@ const TOOLS = [
       properties: {
         lines: {
           type: "array",
-          items: { type: "object", properties: { productId: { type: "string" }, newStock: { type: "integer" }, change: { type: "integer" } }, required: ["productId"] },
+          items: { type: "object", properties: { productId: { type: "string" }, newStock: { type: "number" }, change: { type: "number" } }, required: ["productId"] },
         },
         unmatched: { type: "array", items: { type: "string" }, description: "Names from the list that matched no product" },
       },
@@ -291,7 +341,7 @@ const TOOLS = [
     },
     schema: z.object({
       lines: z
-        .array(z.object({ productId: objectId, newStock: z.number().int().min(0).max(1000000).optional(), change: z.number().int().min(-1000000).max(1000000).optional() }))
+        .array(z.object({ productId: objectId, newStock: z.number().min(0).max(1000000).optional(), change: z.number().min(-1000000).max(1000000).optional() }))
         .min(1)
         .max(25, "Up to 25 products at a time from WhatsApp; use the dashboard for bigger changes."),
       unmatched: z.array(z.string().max(80)).max(50).optional(),
@@ -307,7 +357,8 @@ const TOOLS = [
         if (p.serialized) throw new ToolError(`${p.name} is counted by IMEI/serial number; use the dashboard.`);
         if ((l.newStock === undefined) === (l.change === undefined)) throw new ToolError(`For ${p.name} give either newStock or change.`);
         const from = p.stock || 0;
-        const to = l.newStock !== undefined ? l.newStock : from + l.change;
+        checkStockNumber(p, l.newStock !== undefined ? l.newStock : l.change);
+        const to = Math.round((l.newStock !== undefined ? l.newStock : from + l.change) * 1000) / 1000;
         if (to < 0) throw new ToolError(`${p.name}: stock can't go below 0.`);
         return { productId: String(p._id), name: p.name, from, to };
       });
@@ -353,7 +404,8 @@ const TOOLS = [
       properties: {
         name: { type: "string" },
         price: { type: "number", description: "Selling price in rupees, as told by the owner" },
-        stock: { type: "integer", description: "Opening stock, as told by the owner" },
+        stock: { type: "number", description: "Opening stock, as told by the owner, in `unit`" },
+        unit: { type: "string", enum: ["pc", "kg", "g", "l", "ml", "m", "dozen", "pack", "box"], description: "Unit stock and price are counted in (default pc; kg for loose sugar/rice, l for oil)" },
         costPrice: { type: "number", description: "Purchase price per unit, if the owner said it" },
         category: { type: "string" },
         sku: { type: "string" },
@@ -364,7 +416,8 @@ const TOOLS = [
     schema: z.object({
       name: z.string().trim().min(2).max(120),
       price: z.number().positive().max(10000000),
-      stock: z.number().int().min(0).max(1000000),
+      stock: z.number().min(0).max(1000000),
+      unit: z.enum(["pc", "kg", "g", "l", "ml", "m", "dozen", "pack", "box"]).optional(),
       costPrice: z.number().min(0).max(10000000).optional(),
       category: z.string().trim().max(60).optional(),
       sku: z.string().trim().max(40).optional(),
@@ -374,6 +427,7 @@ const TOOLS = [
       const existing = await Product.findOne({ userId: ctx.userId, name: new RegExp(`^${escapeRegex(data.name)}$`, "i") });
       if (existing) throw new ToolError(`A product named "${existing.name}" already exists (stock ${existing.stock || 0}). Update its stock instead?`);
       if (data.sku && (await Product.exists({ userId: ctx.userId, sku: data.sku }))) throw new ToolError(`SKU ${data.sku} is already used by another product.`);
+      checkStockNumber({ name: data.name, baseUnit: data.unit || "pc" }, data.stock);
       return {
         actionType: "add_product",
         payload: data,
@@ -381,9 +435,9 @@ const TOOLS = [
           "🆕 New product",
           `Name: ${data.name}`,
           data.category && `Category: ${data.category}`,
-          `Selling price: ${fmt(data.price)}`,
+          `Selling price: ${fmt(data.price)}${data.unit && data.unit !== "pc" ? ` per ${data.unit}` : ""}`,
           data.costPrice !== undefined && `Purchase price: ${fmt(data.costPrice)}`,
-          `Stock: ${data.stock}`,
+          `Stock: ${data.stock}${data.unit ? ` ${data.unit}` : ""}`,
           data.sku && `SKU: ${data.sku}`,
         ]
           .filter(Boolean)
@@ -425,13 +479,16 @@ const TOOLS = [
       const filter = { userId: ctx.userId, paymentStatus: "pending", status: { $ne: "cancelled" } };
       const [orders, totals] = await Promise.all([
         Order.find(filter).populate("customerId", "name phone").sort({ total: -1 }).limit(10).lean(),
-        Order.aggregate([{ $match: { ...filter, userId: new mongoose.Types.ObjectId(String(ctx.userId)) } }, { $group: { _id: null, count: { $sum: 1 }, due: { $sum: "$total" } } }]),
+        Order.aggregate([
+          { $match: { ...filter, userId: new mongoose.Types.ObjectId(String(ctx.userId)) } },
+          { $group: { _id: null, count: { $sum: 1 }, due: { $sum: { $subtract: ["$total", { $divide: [{ $ifNull: ["$amountPaidPaise", 0] }, 100] }] } } } },
+        ]),
       ]);
       return {
         count: totals[0]?.count || 0,
-        totalDue: totals[0]?.due || 0,
-        largest: orders.map((o) => ({ orderNumber: o.orderNumber, customer: o.customerId?.name, total: o.total, date: istDate(o.createdAt) })),
-        note: "Shop EMI instalments and udhaar invoices are in the dashboard under EMI & Billing.",
+        totalDue: Math.round((totals[0]?.due || 0) * 100) / 100,
+        largest: orders.map((o) => ({ orderNumber: o.orderNumber, customer: o.customerId?.name, total: o.total, paidSoFar: (o.amountPaidPaise || 0) / 100, date: istDate(o.createdAt) })),
+        note: "For udhaar per customer (including pay-later invoices) use udhaar_balances.",
       };
     },
   },
@@ -688,12 +745,22 @@ const TOOLS = [
     name: "update_customer",
     group: "customers",
     kind: "write",
-    description: "Change a customer's name, phone or email. Needs the customer id.",
-    parameters: { type: "object", properties: { customerId: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, email: { type: "string" } }, required: ["customerId"] },
+    description: "Change a customer's name, phone, email or price type (retail / wholesale: wholesale customers get each product's wholesale price). Needs the customer id.",
+    parameters: {
+      type: "object",
+      properties: { customerId: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, email: { type: "string" }, priceType: { type: "string", enum: ["retail", "wholesale"] } },
+      required: ["customerId"],
+    },
     schema: z
-      .object({ customerId: objectId, name: z.string().trim().min(2).max(80).optional(), phone: z.string().trim().max(20).optional(), email: z.string().trim().email().max(120).optional() })
-      .refine((a) => a.name || a.phone || a.email, "Nothing to change"),
-    prepare: async (ctx, { customerId, name, phone, email }) => {
+      .object({
+        customerId: objectId,
+        name: z.string().trim().min(2).max(80).optional(),
+        phone: z.string().trim().max(20).optional(),
+        email: z.string().trim().email().max(120).optional(),
+        priceType: z.enum(["retail", "wholesale"]).optional(),
+      })
+      .refine((a) => a.name || a.phone || a.email || a.priceType, "Nothing to change"),
+    prepare: async (ctx, { customerId, name, phone, email, priceType }) => {
       const customer = await ownCustomer(ctx.userId, customerId);
       const changes = {};
       if (name && name !== customer.name) changes.name = name;
@@ -703,10 +770,11 @@ const TOOLS = [
         changes.phone = digits.length === 10 ? `+91${digits}` : `+${digits}`;
       }
       if (email && email !== customer.email) changes.email = email;
+      if (priceType && priceType !== (customer.priceType || "retail")) changes.priceType = priceType;
       if (!Object.keys(changes).length) throw new ToolError("Nothing would change.");
       return {
         actionType: "update_customer",
-        payload: { customerId: String(customer._id), from: { name: customer.name, phone: customer.phone, email: customer.email }, changes },
+        payload: { customerId: String(customer._id), from: { name: customer.name, phone: customer.phone, email: customer.email, priceType: customer.priceType || "retail" }, changes },
         summary: [`👤 ${customer.name}`, ...Object.entries(changes).map(([k, v]) => `${k}: ${customer[k] || "—"} → ${v}`)].join("\n"),
       };
     },
@@ -720,29 +788,125 @@ const TOOLS = [
     schema: z.object({ customerId: z.string().optional() }),
   },
 
+  // ----- customer-wise prices -----
+  {
+    name: "customer_price",
+    group: "customers",
+    kind: "read",
+    description:
+      "The price a customer gets for a product (their saved price, wholesale or default), what they paid last time, and the purchase cost. Use for 'Ramesh ko chini kitne me di thi', 'Suresh ka tel ka rate kya hai'. Needs customerId and productId from the search tools.",
+    parameters: { type: "object", properties: { customerId: { type: "string" }, productId: { type: "string" }, unit: { type: "string" } }, required: ["customerId", "productId"] },
+    schema: z.object({ customerId: objectId, productId: objectId, unit: z.string().trim().max(20).optional() }),
+    run: async (ctx, { customerId, productId, unit }) => {
+      const [customer, product] = await Promise.all([ownCustomer(ctx.userId, customerId), ownProduct(ctx.userId, productId)]);
+      let quote;
+      try {
+        quote = await pricing.quote(ctx.userId, { customerId, items: [{ productId, unit }] }, { showCost: true });
+      } catch (error) {
+        throw new ToolError(error.message);
+      }
+      const q = quote.lines[0];
+      const r = (paise) => (paise === null || paise === undefined ? null : paise / 100);
+      return {
+        customer: customer.name,
+        customerPriceType: quote.priceType,
+        product: product.name,
+        unit: q.unit,
+        priceForThisCustomer: r(q.listPrice),
+        priceComesFrom: { CUSTOMER: "saved for this customer", WHOLESALE: "wholesale price", DEFAULT: "default selling price" }[q.source],
+        defaultPrice: r(q.defaultPrice),
+        lastPaid: q.lastPrice ? { price: r(q.lastPrice.pricePaise), unit: q.lastPrice.unit, date: istDate(q.lastPrice.date), bill: q.lastPrice.ref } : null,
+        purchaseCost: r(q.unitCostPaise),
+        belowCost: q.belowCost,
+      };
+    },
+  },
+  {
+    name: "set_customer_price",
+    group: "customers",
+    kind: "write",
+    description: "Save a fixed rate for one customer and product (used on their future bills), e.g. 'Ramesh ko chini 44 me dena'. price in rupees per unit (the product's unit, or the pack in unit).",
+    parameters: { type: "object", properties: { customerId: { type: "string" }, productId: { type: "string" }, price: { type: "number" }, unit: { type: "string" } }, required: ["customerId", "productId", "price"] },
+    schema: z.object({ customerId: objectId, productId: objectId, price: z.number().positive().max(10000000), unit: z.string().trim().max(20).optional() }),
+    prepare: async (ctx, { customerId, productId, price, unit }) => {
+      const [customer, product] = await Promise.all([ownCustomer(ctx.userId, customerId), ownProduct(ctx.userId, productId)]);
+      let quote;
+      try {
+        quote = await pricing.quote(ctx.userId, { customerId, items: [{ productId, unit }] }, { showCost: true });
+      } catch (error) {
+        throw new ToolError(error.message);
+      }
+      const q = quote.lines[0];
+      const pricePaise = Math.round(price * 100);
+      if (q.source === "CUSTOMER" && q.listPrice === pricePaise) throw new ToolError(`${customer.name} already gets ${product.name} at ${fmt(price)}.`);
+      return {
+        actionType: "set_customer_price",
+        payload: { customerId: String(customer._id), customerName: customer.name, productId: String(product._id), productName: product.name, unit: q.unit, pricePaise, fromPaise: q.listPrice },
+        summary: [
+          `💾 Price for ${customer.name}`,
+          `${product.name} (per ${q.unit}): ${fmt(q.listPrice / 100)} → ${fmt(price)}`,
+          q.unitCostPaise !== null && pricePaise < q.unitCostPaise ? `⚠️ Below purchase cost (${fmt(q.unitCostPaise / 100)})` : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    },
+  },
+
   // ----- billing -----
   {
     name: "create_bill",
     group: "billing",
     kind: "write",
     description:
-      "Prepare a bill for a customer: items are productId + quantity (ids from search_products), customerId from search_customers. paymentMethod cash (default), upi or unpaid. Prices come from the catalog; never pass prices. withoutGst: true only when the owner asks for a bill without GST (bina GST / non-GST / kacha bill). After the owner confirms, the bill PDF is sent automatically.",
+      "Prepare a bill for a customer in ONE step: items are productId + quantity (ids from search_products). Customer: customerId from search_customers when they are saved; when search_customers finds nobody, pass newCustomer { name, phone? } instead (don't call add_customer first, don't ask whether to add them): Converzi shows them as a new customer in the same bill summary and saves them only when the owner confirms the bill. Quantity is in the product's unit and may be decimal for kg/litre (\"250 gram chini\" = 0.25 for a kg product). unit: only to sell in a pack the product has (e.g. carton). Prices are chosen by Converzi for this customer (saved price, wholesale or default); pass price (rupees per unit) ONLY when the owner said a rate (\"45 wali\", \"45 ke rate se\"). rememberPrice: true only when the owner asks to keep that rate for this customer. paymentMethod cash (default), upi or unpaid. withoutGst: true only when the owner asks for a bill without GST (bina GST / non-GST / kacha bill). After the owner confirms, the bill PDF is sent automatically.",
     parameters: {
       type: "object",
       properties: {
-        customerId: { type: "string" },
-        items: { type: "array", items: { type: "object", properties: { productId: { type: "string" }, quantity: { type: "integer" } }, required: ["productId", "quantity"] } },
+        customerId: { type: "string", description: "Saved customer's id; leave out when using newCustomer" },
+        newCustomer: {
+          type: "object",
+          description: "Only when search_customers found no such customer",
+          properties: { name: { type: "string" }, phone: { type: "string", description: "Only if the owner gave it" } },
+          required: ["name"],
+        },
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              productId: { type: "string" },
+              quantity: { type: "number" },
+              unit: { type: "string" },
+              price: { type: "number", description: "Rupees per unit, only if the owner said the rate" },
+              rememberPrice: { type: "boolean" },
+            },
+            required: ["productId", "quantity"],
+          },
+        },
         paymentMethod: { type: "string", enum: ["cash", "upi", "unpaid"] },
         withoutGst: { type: "boolean" },
       },
-      required: ["customerId", "items"],
+      required: ["items"],
     },
     schema: z.object({
-      customerId: objectId,
-      items: z.array(z.object({ productId: objectId, quantity: z.number().int().min(1).max(1000) })).min(1).max(30),
+      customerId: objectId.optional(),
+      newCustomer: z.object({ name: z.string().trim().min(1).max(80), phone: z.string().trim().max(20).optional() }).optional(),
+      items: z
+        .array(
+          z.object({
+            productId: objectId,
+            quantity: z.number().positive().max(100000),
+            unit: z.string().trim().min(1).max(20).optional(),
+            price: z.number().positive().max(10000000).optional(),
+            rememberPrice: z.boolean().optional(),
+          })
+        )
+        .min(1)
+        .max(30),
       paymentMethod: z.enum(["cash", "upi", "unpaid"]).optional(),
       withoutGst: z.boolean().optional(),
-    }),
+    }).refine((v) => v.customerId || v.newCustomer, "Give customerId, or newCustomer for someone not saved yet"),
     prepare: async (ctx, args) => {
       const { payload, summary } = await prepareBill(ctx.userId, args);
       return { actionType: "create_bill", payload, summary };
@@ -769,43 +933,140 @@ const TOOLS = [
     name: "business_profile",
     group: "reports",
     kind: "read",
-    description: "The shop's own details: name, address, phone, GSTIN.",
+    description: "The shop's own details: name, address, phone, GSTIN, UPI ID and the terms & conditions printed on bills.",
     parameters: { type: "object", properties: {} },
     schema: z.object({}),
-    run: (ctx) => shopInfo(ctx.userId),
+    run: async (ctx) => ({ ...(await shopInfo(ctx.userId)), ...(await billDetails(ctx.userId)) }),
+  },
+  {
+    name: "update_shop_details",
+    group: "billing",
+    kind: "write",
+    description:
+      "Change what is printed on the shop's bills: terms & conditions (add points, replace them all, or clear), shop name, address, phone, UPI ID. Only fields the owner asked to change. GSTIN/state can't be changed here (use update_business_settings). Read current values with business_profile first if unsure.",
+    parameters: {
+      type: "object",
+      properties: {
+        termsAction: { type: "string", enum: ["add", "replace", "clear"], description: "add = append these points; replace = these become the only terms; clear = remove all" },
+        terms: { type: "array", items: { type: "string" }, description: "Terms points, one per item, as the owner said them" },
+        shopName: { type: "string" },
+        address: { type: "string" },
+        phone: { type: "string" },
+        upiId: { type: "string", description: "e.g. sharmakirana@okaxis" },
+      },
+    },
+    schema: z.object({
+      termsAction: z.enum(["add", "replace", "clear"]).optional(),
+      terms: z.array(z.string().trim().min(1).max(200)).max(15).optional(),
+      shopName: z.string().trim().min(2).max(120).optional(),
+      address: z.string().trim().min(5).max(300).optional(),
+      phone: z.string().trim().regex(/^\+?[\d\s-]{10,15}$/, "Phone number galat hai").optional(),
+      upiId: z.string().trim().regex(UPI_ID, "UPI ID jaisa sharmakirana@okaxis likho").optional(),
+    }),
+    prepare: async (ctx, p) => {
+      const now = await billDetails(ctx.userId);
+      const to = {};
+      for (const key of Object.keys(SHOP_FIELDS)) if (p[key] !== undefined && p[key] !== now[key]) to[key] = p[key];
+      if (p.termsAction) {
+        const { Tenant } = require("../emi/models/platform");
+        if (!(await Tenant.exists({ _id: ctx.userId }))) throw new ToolError(`Bill terms go on GST bills. Open Billing once in the dashboard (${process.env.FRONTEND_URL || "Converzi"} → New bill) to set it up, then ask me again.`);
+        if (p.termsAction !== "clear" && !p.terms?.length) throw new ToolError("Which terms should go on the bill? Send them one per line.");
+        const next = p.termsAction === "clear" ? [] : p.termsAction === "add" ? [...now.terms, ...p.terms.filter((t) => !now.terms.includes(t))] : p.terms;
+        if (next.join("\n").length > 1000) throw new ToolError("Terms are too long for a bill (1000 characters at most). Keep them short.");
+        if (next.join("\n") !== now.terms.join("\n")) to.terms = next;
+      }
+      if (!Object.keys(to).length) throw new ToolError("Nothing to change: the bill already shows these details.");
+      const lines = Object.keys(SHOP_FIELDS)
+        .filter((k) => k in to)
+        .map((k) => `${SHOP_FIELDS[k]}: ${now[k] || "—"} → ${to[k]}`);
+      if (to.terms) lines.push(to.terms.length ? `Terms on every new bill:\n${to.terms.map((t, i) => `${i + 1}. ${t}`).join("\n")}` : "Terms: remove all");
+      return {
+        actionType: "update_shop_details",
+        payload: { from: now, to },
+        summary: `🧾 Bill details\n${lines.join("\n")}`,
+      };
+    },
   },
   {
     name: "update_business_settings",
     group: "reports",
     kind: "high",
-    description: "Change shop/business settings (name, GST, address, payment or plan settings). Not allowed from WhatsApp; explains how to do it in the dashboard.",
+    description: "Change GSTIN/GST state, plan or payment-gateway settings. Not allowed from WhatsApp; explains how to do it in the dashboard. (Bill terms, shop name, address, phone and UPI ID: use update_shop_details.)",
     parameters: { type: "object", properties: { what: { type: "string" } } },
     schema: z.object({ what: z.string().optional() }),
   },
+
+  // ----- supplier bills (purchaseTools.js) -----
+  ...PURCHASE_TOOLS,
+
+  // ----- paying suppliers, expenses, cancel and return (moneyTools.js) -----
+  ...MONEY_TOOLS,
+
+  // ----- udhaar, payments, supplier rates, bill to customer, pickers (shopTools.js) -----
+  ...SHOP_TOOLS,
 ];
 
 const HIGH_RISK_REPLY = {
   delete_product: "Deleting products isn't possible from WhatsApp, to keep your shop safe. Open Converzi → Products, and delete it there.",
   delete_customer: "Deleting customers isn't possible from WhatsApp. Open Converzi → Customers to do it.",
-  update_business_settings: "Business settings can only be changed in the Converzi dashboard (Settings → Profile), where you're signed in.",
+  update_business_settings: "GST number, plan and payment settings can only be changed in the Converzi dashboard (Bill settings → Shop, or Settings), where you're signed in. Bill terms, shop name, address, phone and UPI ID I can change here.",
 };
 
 // ---------- what runs after confirmation ----------
 
 // Each executor returns { message, before, after, entityType, entityId, attachment? }
 const EXECUTORS = {
+  async update_shop_details(ctx, { from, to }) {
+    const { Tenant, Store } = require("../emi/models/platform");
+    // Only if nobody changed the details since the summary was shown
+    const now = await billDetails(ctx.userId);
+    for (const key of [...Object.keys(SHOP_FIELDS), "terms"]) {
+      if (key in to && JSON.stringify(now[key]) !== JSON.stringify(from[key])) throw new ToolError("Your bill details changed in the meantime. Please ask again.");
+    }
+    const tenantSet = {};
+    const userSet = {};
+    if ("shopName" in to) {
+      Object.assign(tenantSet, { name: to.shopName, legalName: to.shopName });
+      userSet["businessInfo.businessName"] = to.shopName;
+    }
+    if ("address" in to) {
+      tenantSet.address = to.address;
+      userSet["businessInfo.address"] = to.address;
+    }
+    if ("phone" in to) {
+      tenantSet.phone = to.phone;
+      userSet["businessInfo.businessPhone"] = to.phone;
+    }
+    if ("upiId" in to) userSet["businessInfo.upiId"] = to.upiId;
+    if ("terms" in to) tenantSet.invoiceTerms = to.terms.join("\n");
+    if (Object.keys(tenantSet).length) await Tenant.updateOne({ _id: ctx.userId }, { $set: tenantSet });
+    if (Object.keys(userSet).length) await User.updateOne({ _id: ctx.userId }, { $set: userSet });
+    // Stores that printed the old shop address/phone follow the change
+    if ("address" in to) await Store.updateMany({ tenantId: ctx.userId, $or: [{ address: from.address }, { address: null }, { address: "" }] }, { $set: { address: to.address } });
+    if ("phone" in to) await Store.updateMany({ tenantId: ctx.userId, $or: [{ phone: from.phone }, { phone: null }, { phone: "" }] }, { $set: { phone: to.phone } });
+    return { message: "✅ Bill details updated. New bills will show them.", before: from, after: to, entityType: "shop", entityId: String(ctx.userId) };
+  },
   async update_stock(ctx, p) {
     // Only if nobody changed the stock since the summary was shown
-    const res = await Product.updateOne({ _id: p.productId, userId: ctx.userId, stock: p.from }, { $set: { stock: p.to } });
-    if (!res.modifiedCount) throw new ToolError(`${p.name}'s stock changed in the meantime. Please ask again.`);
+    try {
+      await stockService.setLevel(ctx.userId, { productId: p.productId, to: p.to, expectFrom: p.from, sourceType: "Assistant", note: "WhatsApp stock update", createdBy: ctx.userId });
+    } catch (error) {
+      if (error instanceof stockService.StockError) throw new ToolError(`${p.name}'s stock changed in the meantime. Please ask again.`);
+      throw error;
+    }
     return { message: `✅ ${p.name} ka stock ab ${p.to} hai.`, before: { stock: p.from }, after: { stock: p.to }, entityType: "product", entityId: p.productId };
   },
   async bulk_update_stock(ctx, p) {
     const done = [];
     const skipped = [];
     for (const c of p.changes) {
-      const res = await Product.updateOne({ _id: c.productId, userId: ctx.userId, stock: c.from }, { $set: { stock: c.to } });
-      (res.modifiedCount ? done : skipped).push(c);
+      try {
+        await stockService.setLevel(ctx.userId, { productId: c.productId, to: c.to, expectFrom: c.from, sourceType: "Assistant", note: "WhatsApp bulk stock update", createdBy: ctx.userId });
+        done.push(c);
+      } catch (error) {
+        if (!(error instanceof stockService.StockError)) throw error;
+        skipped.push(c);
+      }
     }
     return {
       message: [`✅ ${done.length} product${done.length === 1 ? "" : "s"} updated.`, skipped.length ? `⚠️ Skipped (stock changed meanwhile): ${skipped.map((s) => s.name).join(", ")}` : null].filter(Boolean).join("\n"),
@@ -821,13 +1082,32 @@ const EXECUTORS = {
     return { message: `✅ ${p.name} ka price ab ${fmt(p.to)} hai.`, before: { price: p.from }, after: { price: p.to }, entityType: "product", entityId: p.productId };
   },
   async add_product(ctx, p) {
-    const product = await productService.createProduct(ctx.userId, { name: p.name, price: p.price, stock: p.stock, category: p.category, sku: p.sku, description: p.description, isActive: true });
-    if (p.costPrice !== undefined) await Product.updateOne({ _id: product._id, userId: ctx.userId }, { $set: { costPrice: p.costPrice } });
+    const product = await productService.createProduct(ctx.userId, {
+      name: p.name,
+      price: p.price,
+      stock: p.stock,
+      baseUnit: p.unit,
+      costPrice: p.costPrice,
+      category: p.category,
+      sku: p.sku,
+      description: p.description,
+      isActive: true,
+    });
     return { message: `✅ ${p.name} add ho gaya (stock ${p.stock}, price ${fmt(p.price)}).`, before: null, after: p, entityType: "product", entityId: String(product._id) };
   },
   async add_customer(ctx, p) {
     const customer = await customerService.createCustomer(ctx.userId, { name: p.name, phone: p.phone, email: p.email, platform: "whatsapp", platformId: p.phone ? p.phone.replace(/\D/g, "") : undefined });
     return { message: `✅ ${p.name} customer list mein add ho gaye.`, before: null, after: p, entityType: "customer", entityId: String(customer._id) };
+  },
+  async set_customer_price(ctx, p) {
+    await pricing.remember(ctx.userId, { customerId: p.customerId, productId: p.productId, unit: p.unit, pricePaise: p.pricePaise, setBy: ctx.userId, source: "whatsapp" });
+    return {
+      message: `✅ ${p.customerName} ko ${p.productName} ab ${fmt(p.pricePaise / 100)}/${p.unit} me milega.`,
+      before: { pricePaise: p.fromPaise },
+      after: { pricePaise: p.pricePaise, unit: p.unit },
+      entityType: "customer",
+      entityId: p.customerId,
+    };
   },
   async update_customer(ctx, p) {
     await customerService.updateCustomer(ctx.userId, p.customerId, p.changes);
@@ -847,7 +1127,14 @@ const EXECUTORS = {
       if (order) attachment = { buffer: await pdf.billPdf(order, await shopInfo(ctx.userId)), fileName: `bill-${order.orderNumber}.pdf`, caption: `Bill ${order.orderNumber}` };
     }
     return {
-      message: [`✅ Bill ban gaya: ${bill.number}, total ${fmt(bill.total)}.`, bill.needsApproval ? "⏳ This sale needs approval in EMI & Billing → Approvals." : null].filter(Boolean).join("\n"),
+      message: [
+        `✅ Bill ban gaya: ${bill.number}, total ${fmt(bill.total)}.`,
+        bill.newCustomerId && p.newCustomer ? `👤 ${p.newCustomer.name} customer list mein bhi save ho gaye.` : null,
+        bill.needsApproval ? "⏳ This sale needs approval in EMI & Billing → Approvals." : null,
+        bill.orderId ? "Customer ko WhatsApp par bhejna ho to likhiye: \"bill customer ko bhejo\"." : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
       before: null,
       after: bill,
       entityType: bill.kind === "gst_invoice" ? "invoice" : "order",
@@ -855,8 +1142,11 @@ const EXECUTORS = {
       attachment,
     };
   },
+  ...PURCHASE_EXECUTORS,
+  ...SHOP_EXECUTORS,
+  ...MONEY_EXECUTORS,
 };
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
-module.exports = { TOOLS, EXECUTORS, HIGH_RISK_REPLY, ToolError, byName, periodRange, salesFor, searchProducts, LOW_STOCK };
+module.exports = { TOOLS, EXECUTORS, HIGH_RISK_REPLY, ToolError, byName, periodRange, salesFor, searchProducts, shopInfo, LOW_STOCK };

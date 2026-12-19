@@ -82,6 +82,7 @@ router.get(
 router.use(require("./sales.routes"));
 router.use(require("./emi.routes"));
 router.use(require("./admin.routes"));
+router.use(require("../../purchases/routes"));
 
 // One error shape for the module: { success: false, message, errors[] }
 // eslint-disable-next-line no-unused-vars

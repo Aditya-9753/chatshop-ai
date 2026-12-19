@@ -78,3 +78,20 @@ exports.getReport = async (req, res) => {
     return ResponseHandler.badRequest(res, error.message);
   }
 };
+
+// Shopkeeper's business view: sales (cash + udhaar), gross profit, udhaar,
+// supplier dues and stock value. GET /api/analytics/business?start&end
+exports.getBusiness = async (req, res) => {
+  try {
+    const end = req.query.end ? new Date(req.query.end) : new Date();
+    const start = req.query.start ? new Date(req.query.start) : new Date(end.getTime() - 7 * 24 * 3600 * 1000);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
+      return ResponseHandler.badRequest(res, "Invalid date range");
+    }
+    const businessService = require("../services/business.service");
+    return ResponseHandler.success(res, await businessService.summary(req.user._id, { start, end }));
+  } catch (error) {
+    console.error("Get business summary error:", error);
+    return ResponseHandler.badRequest(res, "Couldn't load the business summary");
+  }
+};

@@ -62,6 +62,8 @@ const conversationSchema = new Schema(
     // The write action whose confirmation the assistant asked for last: a bare
     // "yes" only ever confirms this one
     awaitingActionId: { type: ObjectId, ref: "PendingAssistantAction", default: null },
+    // The "which one?" question asked last: a typed number ("2") answers it
+    awaitingChoiceId: { type: ObjectId, ref: "AssistantChoice", default: null },
   },
   { timestamps: true }
 );
@@ -120,6 +122,24 @@ actionSchema.index({ conversationId: 1, confirmationStatus: 1 });
 // Old actions are removed a week after they lapse (the audit log keeps the record)
 actionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 });
 
+// "Which one?" — when a name matched several customers, products or
+// suppliers, the owner picks from buttons or a list. The options (ids and
+// labels) are built by the backend from this shop's records; a tap sends back
+// pick:<choiceId>:<n>, and only this conversation can use it
+const choiceSchema = new Schema(
+  {
+    userId: { type: ObjectId, ref: "User", required: true },
+    conversationId: { type: ObjectId, ref: "AssistantConversation", required: true },
+    kind: { type: String, enum: ["customer", "product", "supplier"], required: true },
+    question: String,
+    options: [{ _id: false, id: String, label: String }],
+    pickedIndex: Number,
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: true }
+);
+choiceSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 24 * 3600 });
+
 // Every change the assistant made, and every link / unlink of a number
 const auditSchema = new Schema(
   {
@@ -146,4 +166,5 @@ module.exports = {
   AssistantMessage: model("AssistantMessage", messageSchema),
   PendingAssistantAction: model("PendingAssistantAction", actionSchema),
   AssistantAuditLog: model("AssistantAuditLog", auditSchema),
+  AssistantChoice: model("AssistantChoice", choiceSchema),
 };

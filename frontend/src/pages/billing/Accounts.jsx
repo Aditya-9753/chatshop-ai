@@ -201,7 +201,7 @@ function Page() {
   const [tab, setTab] = useState("gst");
   return (
     <>
-      <PageHeader title="Accounts & GST" description="Double-entry books for counter sales, EMI and NBFC. Entries are never edited: mistakes are reversed." />
+      <PageHeader title="GST & accounts" description="Double-entry books for counter sales, EMI and NBFC. Entries are never edited: mistakes are reversed." />
       {!isOwner && (
         <Alert tone="info" className="mb-4">
           You see the stores you work at.

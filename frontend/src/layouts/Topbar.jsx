@@ -1,5 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { FEATURES } from "../config/features";
 import { Bell, CreditCard, LogOut, Menu, Moon, Search, Sun, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { StoreSwitcher } from "../features/billing/components";
@@ -140,7 +141,7 @@ export default function Topbar({ onOpenMenu, onOpenSearch, unreadChats, unreadCo
           <Search className="h-4 w-4" aria-hidden="true" />
           <span className="flex-1 truncate text-left">
             <span className="sm:hidden">Search</span>
-            <span className="hidden sm:inline">Search customers, orders…</span>
+            <span className="hidden sm:inline">{FEATURES.inbox ? "Search parties, orders…" : "Search parties, bills…"}</span>
           </span>
           <kbd className="hidden rounded border border-line bg-surface-2 px-1.5 font-mono text-[11px] text-fg-muted sm:inline">
             {isMac ? "⌘" : "Ctrl"} K
@@ -149,7 +150,7 @@ export default function Topbar({ onOpenMenu, onOpenSearch, unreadChats, unreadCo
       )}
 
       <div className="ml-auto flex items-center gap-1">
-        {!staff && <Notifications unreadChats={unreadChats} unreadCount={unreadCount} />}
+        {!staff && FEATURES.inbox && <Notifications unreadChats={unreadChats} unreadCount={unreadCount} />}
         <AccountMenu />
       </div>
     </header>

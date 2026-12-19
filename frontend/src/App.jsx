@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./components/Toast";
@@ -8,6 +8,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { PageLoader } from "./components/ui";
 import { BillingProvider, useBilling } from "./features/billing/BillingContext";
 import { billingPathAllowed } from "./layouts/navigation";
+import { FEATURES } from "./config/features";
 
 
 // Pages are split per route so the landing and login pages load fast
@@ -21,6 +22,8 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Customers = lazy(() => import("./pages/Customers"));
+const Udhaar = lazy(() => import("./pages/Udhaar"));
+const Expenses = lazy(() => import("./pages/Expenses"));
 const Products = lazy(() => import("./pages/Products"));
 const Orders = lazy(() => import("./pages/Orders"));
 const Messages = lazy(() => import("./pages/Messages"));
@@ -37,6 +40,9 @@ const InvoiceDetail = lazy(() => import("./pages/billing/InvoiceDetail"));
 const EmiList = lazy(() => import("./pages/billing/EmiList"));
 const EmiDetail = lazy(() => import("./pages/billing/EmiDetail"));
 const Stock = lazy(() => import("./pages/billing/Stock"));
+const Purchases = lazy(() => import("./pages/billing/Purchases"));
+const PurchaseDetail = lazy(() => import("./pages/billing/PurchaseDetail"));
+const Suppliers = lazy(() => import("./pages/billing/Suppliers"));
 const Approvals = lazy(() => import("./pages/billing/Approvals"));
 const Payments = lazy(() => import("./pages/billing/Payments"));
 const Accounts = lazy(() => import("./pages/billing/Accounts"));
@@ -94,9 +100,13 @@ function App() {
                       <Route element={<PageOutlet />}>
                         <Route index element={<Dashboard />} />
                         <Route path="customers" element={<Customers />} />
-                        <Route path="messages" element={<Messages />} />
+                        <Route path="parties" element={<Navigate to="/dashboard/customers" replace />} />
+                        <Route path="udhaar" element={<Udhaar />} />
+                        <Route path="udhaar/:id" element={<Udhaar />} />
+                        <Route path="expenses" element={<Expenses />} />
+                        <Route path="messages" element={FEATURES.inbox ? <Messages /> : <Navigate to="/dashboard" replace />} />
                         <Route path="products" element={<Products />} />
-                        <Route path="orders" element={<Orders />} />
+                        <Route path="orders" element={FEATURES.inbox ? <Orders /> : <OrderToBill />} />
                         <Route path="analytics" element={<Analytics />} />
                         <Route path="settings" element={<Settings />} />
                         <Route path="assistant" element={<AssistantActivity />} />
@@ -114,6 +124,10 @@ function App() {
                           <Route path="emi" element={<EmiList />} />
                           <Route path="emi/:id" element={<EmiDetail />} />
                           <Route path="stock" element={<Stock />} />
+                          <Route path="purchases" element={<Purchases />} />
+                          <Route path="purchases/:id" element={<PurchaseDetail />} />
+                          <Route path="suppliers" element={<Suppliers />} />
+                          <Route path="suppliers/:id" element={<Suppliers />} />
                           <Route path="approvals" element={<Approvals />} />
                           <Route path="payments" element={<Payments />} />
                           <Route path="accounts" element={<Accounts />} />
@@ -158,6 +172,14 @@ function PageOutlet() {
       </ErrorBoundary>
     </Suspense>
   );
+}
+
+// With Orders hidden, an order link (search, customer history, recent
+// activity) opens that bill in Sale bills
+function OrderToBill() {
+  const [params] = useSearchParams();
+  const id = params.get("id");
+  return <Navigate to={`/dashboard/billing/invoices${id ? `?bill=${id}` : ""}`} replace />;
 }
 
 export default App;

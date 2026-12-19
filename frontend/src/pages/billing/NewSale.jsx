@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { FEATURES } from "../../config/features";
 import { ArrowLeft, ArrowRight, BadgeCheck, CheckCircle2, FileText, Minus, Plus, Printer, Search, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import {
   Alert,
   Avatar,
   Badge,
   Button,
+  Checkbox,
   Card,
   CardBody,
   CardHeader,
@@ -152,7 +154,7 @@ function CustomerStep({ customer, setCustomer }) {
           </div>
           {customer.kycStatus !== "VERIFIED" && (
             <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3">
-              <p className="text-caption text-fg-muted">EMI and sales above ₹2,00,000 need a verified KYC.</p>
+              <p className="text-caption text-fg-muted">{FEATURES.emi ? "EMI and sales" : "Sales"} above ₹2,00,000 need a verified KYC.</p>
               {can("customer.kyc") && (
                 <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
                   <Input label="PAN" placeholder="ABCDE1234F" value={pan} onChange={(e) => setPan(e.target.value.toUpperCase())} maxLength={10} className="sm:w-48" />
@@ -223,24 +225,48 @@ function CustomerStep({ customer, setCustomer }) {
 
 // ---------- Step 2: items ----------
 
-function ItemsStep({ store, stock, lines, setLines, canDiscount }) {
+const SOURCE_LABELS = { CUSTOMER: "Customer's price", WHOLESALE: "Wholesale", DEFAULT: "Default price" };
+const shortDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+// Quantities: 3 decimals at most (kg, litre)
+const roundQty = (n) => Math.round(Number(n) * 1000) / 1000;
+const unitLabel = (unit) => (unit && unit !== "pc" ? ` ${unit}` : "");
+
+// The price a line is billed at: typed on the line, else this customer's price
+const linePrice = (line, quote) => line.price ?? quote?.listPrice ?? line.fallbackPrice;
+
+function ItemsStep({ store, stock, lines, setLines, quotes, customer, canDiscount, canSeeCost }) {
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState(null); // product being added
   const [imei, setImei] = useState("");
   const inCart = new Set(lines.map((l) => l.imei).filter(Boolean));
+  const byId = new Map((stock.data || []).map((p) => [p._id, p]));
 
   const products = (stock.data || []).filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  // Base units of a product already in the cart
+  const inCartQty = (productId) => roundQty(lines.filter((l) => l.productId === productId).reduce((s, l) => s + l.qty * l.factor, 0));
+
+  const update = (line, changes) => setLines(lines.map((l) => (l === line ? { ...l, ...changes } : l)));
 
   const add = (product, chosenImei) => {
+    const base = {
+      key: newKey(),
+      productId: product._id,
+      name: product.name,
+      qty: 1,
+      unit: product.baseUnit,
+      factor: 1,
+      price: undefined, // undefined = this customer's price (from the quote)
+      fallbackPrice: product.price,
+      remember: false,
+      gstRatePct: product.gstRatePct,
+      hsn: product.hsn,
+    };
     if (product.serialized) {
-      setLines([...lines, { key: newKey(), productId: product._id, name: product.name, imei: chosenImei, qty: 1, listPrice: product.price, price: product.price, serialized: true, gstRatePct: product.gstRatePct, hsn: product.hsn }]);
+      setLines([...lines, { ...base, imei: chosenImei, serialized: true }]);
     } else {
-      const existing = lines.find((l) => l.productId === product._id);
-      if (existing) {
-        setLines(lines.map((l) => (l === existing ? { ...l, qty: Math.min(l.qty + 1, product.available) } : l)));
-      } else {
-        setLines([...lines, { key: newKey(), productId: product._id, name: product.name, qty: 1, listPrice: product.price, price: product.price, serialized: false, gstRatePct: product.gstRatePct, hsn: product.hsn, max: product.available }]);
-      }
+      const existing = lines.find((l) => l.productId === product._id && l.unit === product.baseUnit);
+      if (existing) update(existing, { qty: roundQty(existing.qty + 1) });
+      else setLines([...lines, { ...base, serialized: false }]);
     }
     setPicking(null);
     setImei("");
@@ -249,47 +275,119 @@ function ItemsStep({ store, stock, lines, setLines, canDiscount }) {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <CardHeader title="Cart" description={`Billing from ${store.name}`} />
+        <CardHeader
+          title="Cart"
+          description={`Billing from ${store.name}${customer?.priceType === "wholesale" ? " · wholesale customer" : ""}`}
+        />
         <CardBody className="px-0">
           {lines.length === 0 ? (
             <p className="px-5 text-caption text-fg-muted">Add products from the list below.</p>
           ) : (
             <ul className="divide-y divide-line">
-              {lines.map((line) => (
-                <li key={line.key} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-fg">{line.name}</p>
-                    <p className="text-caption text-fg-muted">
-                      {line.imei ? `IMEI ${line.imei}` : `HSN ${line.hsn || "—"}`} · GST {line.gstRatePct}%
-                    </p>
-                  </div>
-                  {!line.serialized && (
-                    <div className="flex items-center gap-1">
-                      <Button size="icon-sm" variant="ghost" icon={Minus} aria-label="One less" onClick={() => setLines(lines.map((l) => (l === line ? { ...l, qty: Math.max(1, l.qty - 1) } : l)))} />
-                      <span className="w-6 text-center text-sm tabular-nums">{line.qty}</span>
-                      <Button size="icon-sm" variant="ghost" icon={Plus} aria-label="One more" disabled={line.qty >= (line.max || 1)} onClick={() => setLines(lines.map((l) => (l === line ? { ...l, qty: l.qty + 1 } : l)))} />
+              {lines.map((line) => {
+                const product = byId.get(line.productId);
+                const quote = quotes[line.key];
+                const price = linePrice(line, quote);
+                const available = product ? product.available - inCartQty(line.productId) + line.qty * line.factor : 0;
+                const loose = product?.allowDecimal && !line.serialized;
+                const packs = product && !line.serialized ? [product.baseUnit, ...product.units.map((u) => u.name)] : [];
+                const changed = quote && price !== quote.listPrice;
+                const belowCost = quote && Number.isInteger(quote.unitCostPaise) && price < quote.unitCostPaise;
+                return (
+                  <li key={line.key} className="flex flex-col gap-2 px-5 py-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-fg">{line.name}</p>
+                        <p className="text-caption text-fg-muted">
+                          {line.imei ? `IMEI ${line.imei}` : `HSN ${line.hsn || "—"}`} · GST {line.gstRatePct}%
+                        </p>
+                      </div>
+                      {!line.serialized &&
+                        (loose ? (
+                          <Input
+                            aria-label={`Quantity of ${line.name} in ${line.unit}`}
+                            inputMode="decimal"
+                            className="w-24"
+                            inputClassName="text-right tabular-nums"
+                            defaultValue={line.qty}
+                            key={`${line.key}-${line.unit}`}
+                            onBlur={(e) => {
+                              const qty = roundQty(e.target.value);
+                              const next = qty > 0 ? Math.min(qty, roundQty(available / line.factor)) : line.qty;
+                              e.target.value = next;
+                              update(line, { qty: next });
+                            }}
+                          />
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <Button size="icon-sm" variant="ghost" icon={Minus} aria-label="One less" onClick={() => update(line, { qty: Math.max(1, line.qty - 1) })} />
+                            <span className="w-6 text-center text-sm tabular-nums">{line.qty}</span>
+                            <Button size="icon-sm" variant="ghost" icon={Plus} aria-label="One more" disabled={(line.qty + 1) * line.factor > available} onClick={() => update(line, { qty: line.qty + 1 })} />
+                          </div>
+                        ))}
+                      {packs.length > 1 ? (
+                        <Select
+                          aria-label={`Unit for ${line.name}`}
+                          className="w-28"
+                          value={line.unit}
+                          onChange={(e) => {
+                            const unit = e.target.value;
+                            const factor = unit === product.baseUnit ? 1 : product.units.find((u) => u.name === unit).factor;
+                            // A typed price was per the old unit: start again from the customer's price
+                            update(line, { unit, factor, qty: product.allowDecimal ? line.qty : Math.max(1, Math.round(line.qty)), price: undefined, fallbackPrice: product.price * factor });
+                          }}
+                          options={packs.map((u) => ({ value: u, label: u === product.baseUnit ? u : `${u} (${product.units.find((x) => x.name === u).factor} ${product.baseUnit})` }))}
+                        />
+                      ) : (
+                        !line.serialized && line.unit !== "pc" && <span className="text-caption text-fg-muted">{line.unit}</span>
+                      )}
+                      {canDiscount ? (
+                        <Input
+                          aria-label={`Price per ${line.unit} for ${line.name}`}
+                          inputMode="decimal"
+                          className="w-32"
+                          inputClassName="text-right tabular-nums"
+                          key={`${line.key}-${line.unit}-${quote?.listPrice}`}
+                          defaultValue={fromPaise(price)}
+                          onBlur={(e) => {
+                            const typed = toPaise(e.target.value);
+                            const next = typed > 0 ? typed : quote?.listPrice;
+                            e.target.value = fromPaise(next ?? price);
+                            update(line, { price: next === quote?.listPrice ? undefined : next });
+                          }}
+                        />
+                      ) : (
+                        <span className="w-28 text-right text-caption text-fg-muted tabular-nums">{inr(price)}/{line.unit || "pc"}</span>
+                      )}
+                      <Money value={Math.round(price * line.qty)} className="w-24 text-right text-sm font-medium" />
+                      <Button size="icon-sm" variant="ghost" icon={Trash2} aria-label={`Remove ${line.name}`} onClick={() => setLines(lines.filter((l) => l !== line))} />
                     </div>
-                  )}
-                  {canDiscount ? (
-                    <Input
-                      aria-label={`Selling price for ${line.name}`}
-                      inputMode="decimal"
-                      className="w-32"
-                      inputClassName="text-right tabular-nums"
-                      defaultValue={fromPaise(line.price)}
-                      onBlur={(e) => {
-                        const price = Math.min(toPaise(e.target.value) || line.listPrice, line.listPrice);
-                        e.target.value = fromPaise(price);
-                        setLines(lines.map((l) => (l === line ? { ...l, price } : l)));
-                      }}
-                      hint={line.price < line.listPrice ? `List ${inr(line.listPrice, { whole: true })}` : undefined}
-                    />
-                  ) : (
-                    <Money value={line.price * line.qty} className="w-28 text-right text-sm font-medium" />
-                  )}
-                  <Button size="icon-sm" variant="ghost" icon={Trash2} aria-label={`Remove ${line.name}`} onClick={() => setLines(lines.filter((l) => l !== line))} />
-                </li>
-              ))}
+
+                    {quote && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-muted">
+                        <Badge tone={quote.source === "DEFAULT" ? "neutral" : "accent"}>{SOURCE_LABELS[quote.source]}</Badge>
+                        {changed && <span>Usual {inr(quote.listPrice)}</span>}
+                        {quote.lastPrice && (
+                          <span>
+                            Last time {inr(quote.lastPrice.pricePaise)}
+                            {quote.lastPrice.unit && quote.lastPrice.unit !== "pc" ? `/${quote.lastPrice.unit}` : ""} on {shortDate(quote.lastPrice.date)}
+                          </span>
+                        )}
+                        {canSeeCost && (Number.isInteger(quote.unitCostPaise) ? <span>Cost {inr(quote.unitCostPaise)}</span> : <span>Cost not known</span>)}
+                        {canSeeCost && belowCost && <Badge tone="danger">Below cost</Badge>}
+                        {canDiscount && customer && (
+                          <Checkbox
+                            checked={line.remember}
+                            onCheckedChange={(remember) => update(line, { remember })}
+                            label={`Remember ${inr(price)}${unitLabel(line.unit) ? `/${line.unit}` : ""} for ${customer.name}`}
+                            className="text-caption"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardBody>
@@ -307,7 +405,7 @@ function ItemsStep({ store, stock, lines, setLines, canDiscount }) {
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {products.map((p) => {
                 const free = p.serialized ? p.imeis.filter((i) => !inCart.has(i)) : null;
-                const available = p.serialized ? free.length : p.available - (lines.find((l) => l.productId === p._id)?.qty || 0);
+                const available = p.serialized ? free.length : roundQty(p.available - inCartQty(p._id));
                 return (
                   <li key={p._id} className="flex items-center gap-3 rounded-lg border border-line p-2.5">
                     {p.image ? (
@@ -320,10 +418,11 @@ function ItemsStep({ store, stock, lines, setLines, canDiscount }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-fg">{p.name}</span>
                       <span className="block text-caption text-fg-muted">
-                        <Money value={p.price} whole /> · {available > 0 ? `${available} in stock` : "Out of stock"}
+                        <Money value={p.price} whole />
+                        {unitLabel(p.baseUnit) && `/${p.baseUnit}`} · {available > 0 ? `${available}${unitLabel(p.baseUnit)} in stock` : "Out of stock"}
                       </span>
                     </span>
-                    <Button size="sm" variant="secondary" icon={Plus} disabled={available <= 0} onClick={() => (p.serialized ? setPicking({ ...p, free }) : add(p))}>
+                    <Button size="sm" variant="secondary" icon={Plus} disabled={available < (p.allowDecimal ? 0.001 : 1)} onClick={() => (p.serialized ? setPicking({ ...p, free }) : add(p))}>
                       Add
                     </Button>
                   </li>
@@ -404,7 +503,7 @@ function PaymentStep({ total, rules, finance, setFinance, payments, setPayments,
             tabs={[
               { value: "NONE", label: "Full payment" },
               ...(rules?.credit?.enabled ? [{ value: "CREDIT", label: "Pay later" }] : []),
-              { value: "SHOP_EMI", label: "Shop EMI" },
+              ...(FEATURES.emi ? [{ value: "SHOP_EMI", label: "Shop EMI" }] : []),
             ]}
           />
 
@@ -574,7 +673,7 @@ function Review({ preview, customer }) {
             {inv.lines.map((l, i) => (
               <tr key={i} className="border-b border-line">
                 <td className="py-2">
-                  <span className="block text-fg">{l.name}{l.qty > 1 ? ` × ${l.qty}` : ""}</span>
+                  <span className="block text-fg">{l.name}{l.qty !== 1 || unitLabel(l.unit) ? ` × ${l.qty}${unitLabel(l.unit)}` : ""}</span>
                   {l.imei && <span className="block text-xs text-fg-muted">IMEI {l.imei}</span>}
                 </td>
                 {!noGst && <td className="py-2 text-right">{inr(l.taxable)}</td>}
@@ -689,12 +788,39 @@ function Sale() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [result, setResult] = useState(null);
+  const [quotes, setQuotes] = useState({}); // line key → price this customer gets
   const keyRef = useRef(newKey());
 
   const stock = useLoad(() => emiApi.get(`/stores/${store._id}/stock`), [store._id]);
   const rules = useLoad(() => emiApi.get(`/stores/${store._id}/sale-rules`), [store._id]);
 
-  const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  // Each line's starting price for this customer (saved price, wholesale or
+  // default), its last price and, for those allowed, its cost
+  const quoteKey = JSON.stringify([customer?._id, lines.map((l) => [l.key, l.productId, l.serialized ? null : l.unit, l.price ?? null])]);
+  useEffect(() => {
+    if (!lines.length) {
+      setQuotes({});
+      return undefined;
+    }
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await emiApi.post(`/stores/${store._id}/pricing/quote`, {
+          customerId: customer?._id,
+          items: lines.map((l) => ({ productId: l.productId, unit: l.serialized ? undefined : l.unit, price: l.price })),
+        });
+        if (live) setQuotes(Object.fromEntries(lines.map((l, i) => [l.key, res.data.lines[i]])));
+      } catch {
+        if (live) setQuotes({});
+      }
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [quoteKey, store._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const total = lines.reduce((s, l) => s + Math.round(linePrice(l, quotes[l.key]) * l.qty), 0);
   const paid = payments.reduce((s, p) => s + toPaise(p.amount), 0);
   const financed = finance === "NONE" ? 0 : Math.max(0, total - paid);
   const balance = total - paid - financed;
@@ -702,7 +828,14 @@ function Sale() {
   const body = useMemo(
     () => ({
       customerId: customer?._id,
-      items: lines.map((l) => ({ productId: l.productId, imei: l.imei, qty: l.qty, price: l.price !== l.listPrice ? l.price : undefined })),
+      items: lines.map((l) => ({
+        productId: l.productId,
+        imei: l.imei,
+        qty: l.qty,
+        unit: l.serialized ? undefined : l.unit,
+        price: l.price,
+        rememberPrice: l.remember || undefined,
+      })),
       payments: payments.filter((p) => toPaise(p.amount) > 0).map((p) => ({ method: p.method, amount: toPaise(p.amount), txnRef: p.txnRef || undefined })),
       finance:
         finance === "SHOP_EMI"
@@ -767,13 +900,14 @@ function Sale() {
     setPreview(null);
     setResult(null);
     setSaveError(null);
+    setQuotes({});
     keyRef.current = newKey();
   };
 
   if (result) {
     return (
       <>
-        <PageHeader title="Sale saved" />
+        <PageHeader title="Bill saved" />
         <Done result={result} onNew={reset} />
       </>
     );
@@ -786,13 +920,24 @@ function Sale() {
 
   return (
     <>
-      <PageHeader title="New sale" description="GST invoice with full payment, pay later or Shop EMI" actions={<StoreSwitcher />} />
+      <PageHeader title="New bill" description={FEATURES.emi ? "Bill with or without GST: paid now, udhaar (pay later) or EMI" : "Bill with or without GST: paid now or udhaar (pay later)"} actions={<StoreSwitcher />} />
       <Steps step={step} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0">
           {step === 1 && <CustomerStep customer={customer} setCustomer={setCustomer} />}
-          {step === 2 && <ItemsStep store={store} stock={stock} lines={lines} setLines={setLines} canDiscount={rules.data?.canDiscount} />}
+          {step === 2 && (
+            <ItemsStep
+              store={store}
+              stock={stock}
+              lines={lines}
+              setLines={setLines}
+              quotes={quotes}
+              customer={customer}
+              canDiscount={rules.data?.canDiscount}
+              canSeeCost={rules.data?.canSeeCost}
+            />
+          )}
           {step === 3 && (
             <PaymentStep
               total={total}
@@ -823,8 +968,8 @@ function Sale() {
                   <dd className="truncate pl-4 text-right text-fg">{customer?.name || "—"}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-fg-muted">Items</dt>
-                  <dd className="tabular-nums">{lines.reduce((s, l) => s + l.qty, 0)}</dd>
+                  <dt className="text-fg-muted">Lines</dt>
+                  <dd className="tabular-nums">{lines.length}</dd>
                 </div>
                 <div className="flex justify-between border-t border-line pt-2">
                   <dt className="font-medium text-fg">Total</dt>
