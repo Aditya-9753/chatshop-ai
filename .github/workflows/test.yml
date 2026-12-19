@@ -59,21 +59,32 @@ jobs:
   backend-legacy-tests:
     name: Backend Tests (Node:test – existing suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
 
-    # Allow this to fail without blocking the PR (existing tests may need real MongoDB)
-    continue-on-error: true
+    # The suite needs a real MongoDB (helpers.js reads TEST_MONGODB_URL)
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      # Same Node as ci.yml: `node --test "tests/*.test.js"` needs Node 21+ for the glob
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: 24.22.1
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
 
@@ -86,6 +97,7 @@ jobs:
           NODE_ENV: test
           JWT_SECRET: ci-test-jwt-secret-key
           MONGODB_URI: mongodb://127.0.0.1:27017/ci_test_db
+          TEST_MONGODB_URL: mongodb://127.0.0.1:27017/{db}
           EMAIL_USER: ""
           FRONTEND_URL: http://localhost:5174
 
