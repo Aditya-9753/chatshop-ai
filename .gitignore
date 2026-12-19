@@ -13,5 +13,8 @@ node_modules/
 # Build outputs
 dist/
 
+# Test coverage reports (Jest, Vitest)
+coverage/
+
 # Uploads
 uploads/
