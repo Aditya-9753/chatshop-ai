@@ -1,5 +1,5 @@
 const User = require("../models/User.model");
-const { AssistantConversation, AssistantMessage, AssistantConnection } = require("./models");
+const { AssistantConversation, AssistantMessage, AssistantConnection, PendingAssistantAction, AssistantChoice } = require("./models");
 const link = require("./link.service");
 const whatsapp = require("./whatsappClient");
 const ai = require("./ai");
@@ -93,9 +93,10 @@ const whatsappFormat = (text) =>
     .replace(/^#{1,6}\s+/gm, "")
     .trim();
 
-async function reply(ctx, to, { text: raw, buttons, attachments = [] }) {
+async function reply(ctx, to, { text: raw, buttons, list, attachments = [] }) {
   const text = whatsappFormat(raw);
-  if (buttons?.length) await whatsapp.sendButtons(to, text, buttons);
+  if (list?.rows?.length) await whatsapp.sendList(to, text, list.button, list.rows);
+  else if (buttons?.length) await whatsapp.sendButtons(to, text, buttons);
   else if (text) await whatsapp.sendText(to, text);
   for (const file of attachments) await whatsapp.sendDocument(to, file.buffer, file.fileName, file.caption);
   if (ctx) {
@@ -103,12 +104,68 @@ async function reply(ctx, to, { text: raw, buttons, attachments = [] }) {
       userId: ctx.userId,
       conversationId: ctx.conversation._id,
       direction: "outgoing",
-      messageType: attachments.length && !text ? "document" : buttons?.length ? "interactive" : "text",
+      messageType: attachments.length && !text ? "document" : buttons?.length || list?.rows?.length ? "interactive" : "text",
       content: text || "",
       attachmentName: attachments.map((a) => a.fileName).join(", ") || undefined,
       processingStatus: "done",
     });
   }
+}
+
+// What the assistant is now waiting for. Anything other than a fresh
+// confirmation question means a bare "yes" must no longer confirm an earlier
+// action; anything other than a fresh "which one?" means a typed number no
+// longer picks from an earlier list.
+async function afterAnswer(conversation, answer) {
+  const set = {};
+  if (!answer.actionId && conversation.awaitingActionId) set.awaitingActionId = null;
+  const choiceId = answer.choiceId || null;
+  if (String(conversation.awaitingChoiceId || "") !== String(choiceId || "")) set.awaitingChoiceId = choiceId;
+  if (Object.keys(set).length) {
+    await AssistantConversation.updateOne({ _id: conversation._id }, { $set: set });
+    Object.assign(conversation, set);
+  }
+}
+
+// The owner's last real request (for the reply language after a tap)
+async function lastRequest(conversationId, excludeId) {
+  const row = await AssistantMessage.findOne({ conversationId, direction: "incoming", messageType: { $in: ["text", "audio"] }, _id: { $ne: excludeId } })
+    .sort({ createdAt: -1 })
+    .select("content transcription")
+    .lean();
+  return row?.transcription || row?.content || "";
+}
+
+/**
+ * Is this message a pick from a "which one?" question? A tapped option
+ * (pick:<choiceId>:<n>|none) or, right after the question, a typed number.
+ * Each question can be answered once. Returns null, { problem } or
+ * { choice, index (null = none of these) }.
+ */
+async function resolvePick(ctx, { buttonId, text }) {
+  let choiceId;
+  let index;
+  const tapped = /^pick:([a-f0-9]{24}):(\d|none)$/.exec(buttonId || "");
+  if (tapped) {
+    choiceId = tapped[1];
+    index = tapped[2] === "none" ? null : Number(tapped[2]);
+  } else {
+    const typed = /^\s*(\d)\s*[.)]?\s*$/.exec(text || "");
+    if (buttonId || !typed || !ctx.conversation.awaitingChoiceId) return null;
+    choiceId = String(ctx.conversation.awaitingChoiceId);
+    index = Number(typed[1]) - 1;
+  }
+  const choice = await AssistantChoice.findOneAndUpdate(
+    { _id: choiceId, userId: ctx.userId, conversationId: ctx.conversation._id, pickedIndex: null, expiresAt: { $gt: new Date() } },
+    { $set: { pickedIndex: index === null ? -1 : index } },
+    { new: true }
+  );
+  if (!choice) return { problem: "Ye sawaal ab purana ho gaya. Please apni request dobara bhejiye." };
+  if (index !== null && !choice.options[index]) {
+    await AssistantChoice.updateOne({ _id: choice._id }, { $set: { pickedIndex: null } });
+    return { problem: `Please 1 se ${choice.options.length} ke beech ka number chuniye.`, retry: true };
+  }
+  return { choice, index };
 }
 
 const KIND = { text: "text", interactive: "interactive", button: "interactive", image: "image", audio: "audio", document: "document" };
@@ -122,14 +179,14 @@ async function handle(message) {
     // Not proof of anything: just tell the person how to link, once a day
     if (shouldAnswerUnknown(from)) {
       await whatsapp
-        .sendText(from, "Namaste! Ye number abhi kisi Converzi account se linked nahi hai. Converzi dashboard → Inbox → WhatsApp Assistant mein apna number link kijiye.")
+        .sendText(from, "Namaste! Ye number abhi kisi Converzi account se linked nahi hai. Converzi dashboard → Settings → WhatsApp assistant mein apna number link kijiye.")
         .catch(() => {});
     }
     return;
   }
   if (!connection.assistantEnabled) {
     if (shouldAnswerUnknown(`off:${from}`)) {
-      await whatsapp.sendText(from, "Aapka WhatsApp Assistant abhi band hai. Dashboard → Inbox → WhatsApp Assistant mein ise on kijiye.").catch(() => {});
+      await whatsapp.sendText(from, "Aapka WhatsApp Assistant abhi band hai. Dashboard → Settings → WhatsApp assistant mein ise on kijiye.").catch(() => {});
     }
     return;
   }
@@ -149,8 +206,8 @@ async function handle(message) {
       externalMessageId: message.id,
       direction: "incoming",
       messageType: KIND[message.type] || "unsupported",
-      content: message.text?.body || message.image?.caption || message.interactive?.button_reply?.title || message.button?.text || "",
-      mediaMimeType: message.image?.mime_type || message.audio?.mime_type,
+      content: message.text?.body || message.image?.caption || message.document?.caption || message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.button?.text || "",
+      mediaMimeType: message.image?.mime_type || message.audio?.mime_type || message.document?.mime_type,
       processingStatus: "processing",
     });
   } catch (error) {
@@ -188,13 +245,22 @@ async function handle(message) {
 
     if (message.type === "text") text = message.text?.body || "";
     else if (message.type === "interactive") {
-      buttonId = message.interactive?.button_reply?.id || null;
+      buttonId = message.interactive?.button_reply?.id || message.interactive?.list_reply?.id || null;
       text = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || "";
     } else if (message.type === "button") text = message.button?.text || "";
     else if (message.type === "image") {
       const media = await whatsapp.downloadMedia(message.image.id, "image");
       image = { mimeType: media.mimeType, data: media.buffer.toString("base64") };
+      // Kept for scan_purchase_bill (a supplier bill photo)
+      ctx.media = { buffer: media.buffer, mimeType: media.mimeType };
       text = message.image.caption || "";
+    } else if (message.type === "document") {
+      // A supplier bill sent as a PDF (or a photo sent as a file)
+      const media = await whatsapp.downloadMedia(message.document.id, "document");
+      const name = String(message.document.filename || "file").slice(0, 120);
+      ctx.media = { buffer: media.buffer, mimeType: media.mimeType, name };
+      if (media.mimeType.startsWith("image/")) image = { mimeType: media.mimeType, data: media.buffer.toString("base64") };
+      text = message.document.caption || `[The owner sent a file "${name}" (${media.mimeType === "application/pdf" ? "PDF" : "photo"}) without a message. If it is a supplier or purchase bill, read it with scan_purchase_bill; otherwise ask what to do with it.]`;
     } else if (message.type === "audio") {
       const media = await whatsapp.downloadMedia(message.audio.id, "audio");
       transcription = await ai.transcribe(media.buffer, media.mimeType);
@@ -205,7 +271,7 @@ async function handle(message) {
       text = transcription;
       await AssistantMessage.updateOne({ _id: incoming._id }, { $set: { transcription } });
     } else {
-      await reply(ctx, from, { text: "Abhi main text, photo aur voice note samajh sakta hoon. Please inme se kisi tarah bhejiye." });
+      await reply(ctx, from, { text: "Abhi main text, photo, PDF aur voice note samajh sakta hoon. Please inme se kisi tarah bhejiye." });
       return finish({ processingStatus: "done", intent: "unsupported_type" });
     }
     text = String(text).slice(0, 2000);
@@ -224,12 +290,41 @@ async function handle(message) {
             .lean();
           ctx.attachments = [];
           const next = await agent.continueAfter(ctx, { outcomeMessage: outcome.message, messageId: incoming._id, languageText: lastAsk?.transcription || lastAsk?.content || "" });
-          if (next) await reply(ctx, from, { text: next.reply, buttons: next.buttons, attachments: ctx.attachments });
+          if (next) {
+            await afterAnswer(conversation, next);
+            await reply(ctx, from, { text: next.reply, buttons: next.buttons, list: next.list, attachments: ctx.attachments });
+          }
         } catch (error) {
           console.error("Business assistant: follow-up step failed:", error.message);
         }
       }
       return finish({ processingStatus: "done", intent: `confirm:${outcome.status}`, actionId: outcome.actionId });
+    }
+    // ----- answering a "which one?" question? -----
+    const pick = await resolvePick(ctx, { buttonId, text });
+    if (pick) {
+      if (!pick.retry) {
+        await AssistantConversation.updateOne({ _id: conversation._id }, { $set: { awaitingChoiceId: null } });
+        conversation.awaitingChoiceId = null;
+      }
+      if (pick.problem) {
+        await reply(ctx, from, { text: pick.problem });
+        return finish({ processingStatus: "done", intent: "stale_pick" });
+      }
+      const lastAsk = await lastRequest(conversation._id, incoming._id);
+      const next = await agent.continueWithPick(ctx, { choice: pick.choice, index: pick.index, messageId: incoming._id, languageText: lastAsk });
+      await afterAnswer(conversation, next);
+      await reply(ctx, from, { text: next.reply, buttons: next.buttons, list: next.list, attachments: ctx.attachments });
+      return finish({ processingStatus: "done", intent: `pick:${next.intent}`, toolsUsed: next.toolsUsed, actionId: next.actionId });
+    }
+
+    // ✏️ Edit on a confirmation: the dashboard page for it (the request stays open)
+    const edit = /^edit:([a-f0-9]{24})$/.exec(buttonId || "");
+    if (edit) {
+      const action = await PendingAssistantAction.findOne({ _id: edit[1], userId: ctx.userId, conversationId: conversation._id }).lean();
+      const url = action?.actionPayload?.editUrl;
+      await reply(ctx, from, { text: url ? `Yahan bill check karke badal sakte hain, phir wahin confirm kijiye:\n${url}\n\nYa yahin batayiye kya badalna hai.` : "Ye request ab nahi mili. Please dobara bhejiye." });
+      return finish({ processingStatus: "done", intent: "edit_link", actionId: action?._id });
     }
     if (buttonId) {
       await reply(ctx, from, { text: "Ye button ab kaam nahi karta. Please apni request dobara bhejiye." });
@@ -238,18 +333,14 @@ async function handle(message) {
 
     // ----- the AI agent -----
     const answer = await agent.respond(ctx, { text, image, messageId: incoming._id });
-    // Anything other than a fresh confirmation question means a bare "yes"
-    // must no longer confirm an earlier action
-    if (!answer.actionId && conversation.awaitingActionId) {
-      await AssistantConversation.updateOne({ _id: conversation._id }, { $set: { awaitingActionId: null } });
-    }
-    await reply(ctx, from, { text: answer.reply, buttons: answer.buttons, attachments: ctx.attachments });
+    await afterAnswer(conversation, answer);
+    await reply(ctx, from, { text: answer.reply, buttons: answer.buttons, list: answer.list, attachments: ctx.attachments });
     return finish({ processingStatus: "done", intent: answer.intent, toolsUsed: answer.toolsUsed, actionId: answer.actionId });
   } catch (error) {
     const known = {
       AI_NOT_CONFIGURED: "AI assistant abhi server par set up nahi hai. Thodi der baad try kijiye.",
       TRANSCRIPTION_NOT_CONFIGURED: "Voice notes abhi support nahi hain. Please likh kar bhejiye.",
-      UNSUPPORTED_MEDIA: "Ye file type support nahi hai. Photo (JPG/PNG) ya voice note bhejiye.",
+      UNSUPPORTED_MEDIA: "Ye file type support nahi hai. Photo (JPG/PNG), PDF ya voice note bhejiye.",
       MEDIA_TOO_LARGE: "File bahut badi hai. Chhoti photo ya voice note bhejiye.",
     }[error.code];
     console.error("Business assistant: request failed:", error.code || "", error.message);

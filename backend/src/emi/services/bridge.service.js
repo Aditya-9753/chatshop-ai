@@ -48,8 +48,12 @@ async function createOrderForInvoice(invoice, payments, session, chat) {
           productId: l.productId,
           name: l.imei ? `${l.name} (IMEI ${l.imei})` : l.name,
           quantity: l.qty,
+          unit: l.unit,
           price: toRupees(l.unitPrice),
           total: toRupees(l.gross),
+          // Profit snapshot: sale value without GST, and its cost
+          netPaise: l.taxable,
+          costPaise: Number.isInteger(l.costTotal) ? l.costTotal : null,
         })),
         subtotal: toRupees(invoice.taxable),
         tax: toRupees(invoice.cgst + invoice.sgst + invoice.igst),
@@ -75,7 +79,8 @@ async function createOrderForInvoice(invoice, payments, session, chat) {
 }
 
 const takeBackStats = async (invoice, session) => {
-  const total = toRupees(invoice.grossTotal);
+  // Sale returns already took their share off
+  const total = toRupees(invoice.grossTotal - (invoice.returnedTotal || 0));
   await Customer.updateOne({ _id: invoice.customerId }, { $inc: { totalOrders: -1, totalSpent: -total } }, { session });
   await User.updateOne({ _id: invoice.tenantId }, { $inc: { "stats.totalOrders": -1, "stats.totalRevenue": -total } }, { session });
 };

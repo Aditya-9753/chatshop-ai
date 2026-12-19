@@ -1,4 +1,3 @@
-const Product = require("../../models/Product.model");
 const { InventoryItem, Invoice, Payment } = require("../models/sales");
 const { EmiContract, EmiInstallment, NbfcCase, JournalEntry, Approval } = require("../models/finance");
 const { reverse } = require("../domain/ledger");
@@ -7,6 +6,8 @@ const { AppError, withTxn, saveJournals, audit, today, scoped } = require("../ut
 const { can } = require("../middleware/rbac");
 const emiService = require("./emi.service");
 const bridge = require("./bridge.service");
+const stock = require("../../inventory/stock.service");
+const { roundQty } = require("../../inventory/units");
 
 async function openRequest(req, { type, refModel, refId, storeId, amount, payload, reason }) {
   const tenantId = req.emi.tenantId;
@@ -25,7 +26,7 @@ async function requestInvoiceCancel(req, invoiceId, reason) {
   if (!invoice) throw new AppError(404, "Invoice nahi mila");
   if (invoice.status === "CANCELLED") throw new AppError(409, "Invoice pehle hi cancel hai");
   await assertCancellable(invoice);
-  return openRequest(req, {
+  const request = await openRequest(req, {
     type: "INVOICE_CANCEL",
     refModel: "Invoice",
     refId: invoice._id,
@@ -34,6 +35,14 @@ async function requestInvoiceCancel(req, invoiceId, reason) {
     payload: { invoiceNo: invoice.invoiceNo, customerName: invoice.customer?.name },
     reason,
   });
+  // The owner's own cancel needs nobody else's OK: it goes through at once,
+  // still recorded as an approved request (audit trail, same reversal path).
+  // Staff requests wait for the owner / a Store Admin.
+  if (req.emi.isOwner) {
+    const { approval } = await decideApproval(req, request._id, { decision: "APPROVED", note: reason || "Cancelled by owner" });
+    return approval;
+  }
+  return request;
 }
 
 async function requestWaiver(req, installmentId, reason) {
@@ -103,10 +112,30 @@ async function cancelInvoice(req, invoice, reason, session) {
   await Payment.updateMany({ tenantId, invoiceId: invoice._id }, { status: "REVERSED" }, { session });
 
   for (const line of invoice.lines) {
+    // What a sale return already took back stays where it is now
+    const left = roundQty((line.baseQty ?? line.qty) - (line.returned?.baseQty || 0));
+    if (line.imei && (line.returnedQty || 0) >= 1) continue;
     if (line.imei) {
       await InventoryItem.updateOne({ tenantId, imei: line.imei }, { status: "IN_STOCK", invoiceId: null, soldAt: null }, { session });
     }
-    await Product.updateOne({ _id: line.productId }, { $inc: { stock: line.qty } }, { session });
+    // Lines from before units were recorded moved qty base units
+    if (!(left > 0)) continue;
+    await stock.move(
+      tenantId,
+      {
+        productId: line.productId,
+        baseQty: left,
+        type: "SALE_CANCEL",
+        sourceType: "Invoice",
+        sourceId: invoice._id,
+        qty: line.qty,
+        unit: line.unit,
+        unitCostPaise: Number.isInteger(line.unitCostPaise) ? Math.round(line.unitCostPaise / (line.unitFactor || 1)) : null,
+        note: `${invoice.invoiceNo} cancelled`,
+        createdBy: req.user._id,
+      },
+      session
+    );
   }
 
   if (invoice.emiContractId) {

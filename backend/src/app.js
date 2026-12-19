@@ -74,6 +74,10 @@ app.use("/api/whatsapp", require("./routes/whatsapp.routes"));
 app.use("/api/instagram", require("./routes/instagram.routes"));
 app.use("/api/facebook", require("./routes/facebook.routes"));
 app.use("/api/customers", require("./routes/customer.routes"));
+// Udhaar khata: customer dues, payments, reminders, public UPI pay page
+app.use("/api/khata", require("./khata/routes"));
+// Shop expenses (rent, salary, bijli…): net profit in Reports
+app.use("/api/expenses", require("./expenses/routes"));
 app.use("/api/conversations", require("./routes/conversation.routes"));
 app.use("/api/messages", require("./routes/message.routes"));
 app.use("/api/products", require("./routes/product.routes"));

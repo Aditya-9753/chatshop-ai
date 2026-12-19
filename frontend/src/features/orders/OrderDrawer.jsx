@@ -1,12 +1,17 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, FileText, MessageSquare, Paintbrush, Printer, Trash2 } from "lucide-react";
+import { Ban, Check, FileText, MessageSquare, NotebookPen, Paintbrush, Printer, Trash2 } from "lucide-react";
+import { FEATURES } from "../../config/features";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../components/Toast";
 import { Button, ChannelBadge, cn, ConfirmDialog, DetailRow, Drawer, SectionLabel, Select, StatusPill } from "../../components/ui";
 import { formatCurrency, formatDateTime } from "../../utils/format";
 import { printInvoice } from "./invoice";
 import { printCustomInvoice } from "./customInvoice";
+
+// With the inbox off an order is just a bill (a WhatsApp counter bill or an
+// older order): no delivery steps, chat or custom invoice
+const SIMPLE = !FEATURES.inbox;
 
 export const ORDER_STEPS = ["pending", "confirmed", "processing", "shipped", "delivered"];
 
@@ -45,6 +50,7 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
   const toast = useToast();
   const [saving, setSaving] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   if (!order) return null;
   const customer = order.customerId || {};
@@ -65,9 +71,25 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
       <Drawer
         open={open}
         onOpenChange={onOpenChange}
-        title={<span className="font-mono">{order.orderNumber}</span>}
-        description={`Placed ${formatDateTime(order.createdAt)}`}
+        title={SIMPLE ? <span>Bill <span className="font-mono">{order.orderNumber}</span></span> : <span className="font-mono">{order.orderNumber}</span>}
+        description={`${SIMPLE ? "Made" : "Placed"} ${formatDateTime(order.createdAt)}`}
         footer={
+          SIMPLE ? (
+            <>
+              {order.status === "cancelled" ? (
+                <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirmDelete(true)} className="mr-auto">
+                  Delete
+                </Button>
+              ) : (
+                <Button variant="danger-ghost" icon={Ban} onClick={() => setConfirmCancel(true)} className="mr-auto">
+                  Cancel bill
+                </Button>
+              )}
+              <Button variant="secondary" icon={Printer} onClick={() => printInvoice(order, user) || toast.error("Allow pop-ups to print the bill")}>
+                Print bill
+              </Button>
+            </>
+          ) : (
           <>
             {/* A billed order goes away only by cancelling its invoice */}
             {order.invoiceId ? (
@@ -97,9 +119,14 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
               </Button>
             )}
           </>
+          )
         }
       >
         <div className="flex flex-col gap-6">
+          {SIMPLE ? (
+            <BillStatus order={order} />
+          ) : (
+          <>
           <Progress status={order.status} />
 
           <div className="grid grid-cols-2 gap-3">
@@ -118,6 +145,8 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
               onChange={(e) => update("paymentStatus", e.target.value)}
             />
           </div>
+          </>
+          )}
 
           <section>
             <SectionLabel className="mb-2">Items</SectionLabel>
@@ -152,7 +181,9 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
               <DetailRow label={<span className="font-medium text-fg">Total</span>}>
                 <span className="font-semibold tabular-nums">{formatCurrency(order.total)}</span>
               </DetailRow>
-              <DetailRow label="Payment method">{order.paymentMethod === "emi" ? "Shop EMI" : (order.paymentMethod || "cod").toUpperCase()}</DetailRow>
+              <DetailRow label="Payment method">
+                {order.paymentMethod === "emi" ? "Shop EMI" : SIMPLE && order.paymentMethod === "other" ? "Cash" : (order.paymentMethod || "cod").toUpperCase()}
+              </DetailRow>
             </dl>
             {order.invoiceId && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -167,14 +198,19 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
           <section>
             <div className="mb-2 flex items-center justify-between">
               <SectionLabel>Customer</SectionLabel>
-              <ChannelBadge platform={order.platform} />
+              {!SIMPLE && <ChannelBadge platform={order.platform} />}
             </div>
             <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5">
               <span className="min-w-0 text-sm">
                 <span className="block truncate font-medium text-fg">{customer.name || "Customer"}</span>
                 <span className="text-caption text-fg-muted">{customer.phone || customer.email}</span>
               </span>
-              {customer._id && (
+              {customer._id && SIMPLE && (
+                <Button as={Link} to={`/dashboard/customers?id=${customer._id}`} variant="secondary" size="sm">
+                  Open
+                </Button>
+              )}
+              {customer._id && !SIMPLE && (
                 <Button as={Link} to={`/dashboard/messages?customer=${customer._id}`} variant="secondary" size="sm" icon={MessageSquare}>
                   Message
                 </Button>
@@ -210,14 +246,46 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Delete order ${order.orderNumber}?`}
-        description="This removes the order permanently. Customer totals are not changed."
-        confirmLabel="Delete order"
+        title={`Delete ${SIMPLE ? "bill" : "order"} ${order.orderNumber}?`}
+        description={`This removes the ${SIMPLE ? "bill" : "order"} permanently. Customer totals are not changed.`}
+        confirmLabel={SIMPLE ? "Delete bill" : "Delete order"}
         onConfirm={async () => {
           await onDelete(order);
           setConfirmDelete(false);
         }}
       />
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title={`Cancel bill ${order.orderNumber}?`}
+        description="The items go back into stock and the bill stops counting in sales and udhaar."
+        confirmLabel="Cancel bill"
+        onConfirm={async () => {
+          await onUpdate(order, { status: "cancelled" });
+          setConfirmCancel(false);
+        }}
+      />
     </>
+  );
+}
+
+// Paid, udhaar or cancelled, for a bill (simple mode). Udhaar is collected
+// from the khata, so the payment is recorded there
+function BillStatus({ order }) {
+  if (order.status === "cancelled") return <StatusPill status="cancelled" label="This bill was cancelled" />;
+  if (order.paymentStatus === "paid") return <StatusPill status="paid" label="Paid" />;
+  const due = Math.max(0, (order.total || 0) - (order.amountPaidPaise || 0) / 100);
+  const customerId = order.customerId?._id || order.customerId;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5">
+      <span className="text-sm text-fg">
+        Udhaar: <span className="font-semibold tabular-nums">{formatCurrency(due)}</span> due
+      </span>
+      {customerId && (
+        <Button as={Link} to={`/dashboard/udhaar/${customerId}`} size="sm" variant="secondary" icon={NotebookPen}>
+          Record payment
+        </Button>
+      )}
+    </div>
   );
 }

@@ -47,6 +47,10 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.info(`API received ${signal}; stopping new connections`);
+  // Cron jobs and health-check timers keep the event loop alive, so the process
+  // must exit explicitly; otherwise it lingers with a closed DB connection and
+  // keeps logging MongoNotConnectedError. Force it if cleanup hangs.
+  setTimeout(() => process.exit(process.exitCode || 1), 10000).unref();
   try {
     await Promise.all([
       process.env.PRODUCT_VECTOR_SEARCH_ENABLED === "true"
@@ -60,6 +64,7 @@ async function shutdown(signal) {
     console.error("API shutdown failed:", error.message);
     process.exitCode = 1;
   }
+  process.exit(process.exitCode || 0);
 }
 
 process.once("SIGTERM", () => shutdown("SIGTERM"));

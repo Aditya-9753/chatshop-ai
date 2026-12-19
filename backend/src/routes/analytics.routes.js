@@ -8,6 +8,7 @@ const {
   getMessageAnalytics,
   getOverview,
   getReport,
+  getBusiness,
 } = require("../controllers/analytics.controller");
 
 // @route   GET /api/analytics/overview
@@ -19,6 +20,11 @@ router.get("/overview", protect, checkSubscription, getOverview);
 // @desc    KPIs, daily series, channel split and top products for a date range
 // @access  Private
 router.get("/report", protect, checkSubscription, getReport);
+
+// @route   GET /api/analytics/business
+// @desc    Sales (cash + udhaar), gross profit, udhaar, supplier dues, stock value
+// @access  Private
+router.get("/business", protect, checkSubscription, getBusiness);
 
 // @route   GET /api/analytics/dashboard
 // @desc    Get dashboard statistics

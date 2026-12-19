@@ -22,6 +22,12 @@ const PERMISSIONS = {
     "store.read",
     "user.read",
     "user.manage",
+    // Purchase cost and margin; other staff never see them unless a custom
+    // role gives the "costs" ability
+    "cost.read",
+    // Supplier bills: enter, confirm, reverse; suppliers
+    "purchase.*",
+    "supplier.*",
   ],
   CASHIER: [
     "customer.*",
@@ -38,7 +44,7 @@ const PERMISSIONS = {
     "store.read",
   ],
   // Accounts work only: invoices, payments and settlement, GST and the books
-  ACCOUNTANT: ["invoice.read", "customer.read", "payment.read", "payment.reconcile", "report.store", "ledger.read", "store.read"],
+  ACCOUNTANT: ["invoice.read", "customer.read", "payment.read", "payment.reconcile", "report.store", "ledger.read", "store.read", "purchase.read", "supplier.read"],
   AGENT: ["customer.read", "emi.read", "emi.followup", "payment.collect", "store.read"],
   SUPER_ADMIN: ["super.*"],
 };
@@ -82,6 +88,8 @@ const CUSTOM_ABILITIES = {
   paymentCollect: { label: "Collect payments", detail: "Record customer payments", perms: ["payment.read", "payment.collect"] },
   paymentReconcile: { label: "Reconcile payments", detail: "Settle recorded card and UPI payments", perms: ["payment.read", "payment.reconcile"] },
   accounts: { label: "Accounts & GST", detail: "GST summary, trial balance, journal", perms: ["ledger.read"] },
+  purchases: { label: "Purchase bills", detail: "Scan and enter supplier bills (adds stock); see suppliers. Includes purchase prices", perms: ["purchase.read", "purchase.create", "supplier.read", "supplier.manage", "product.read"] },
+  costs: { label: "See purchase cost & margin", detail: "Purchase price, below-cost warnings and profit while billing", perms: ["cost.read"] },
 };
 
 const customPerms = (abilities = []) => [
@@ -98,21 +106,33 @@ const permissionsOf = (roles) => [...new Set(roles.flatMap(permsOf))];
 
 const stateFromGstin = (gstin) => (/^\d{2}[A-Z0-9]{13}$/i.test(gstin || "") ? gstin.slice(0, 2) : null);
 
-// First use by a shop owner: create their tenant (PENDING until the Super
-// Admin approves it) and a first store
+// Whether a new shop waits for the Super Admin before billing opens. Off by
+// default: a shop can bill as soon as its account exists. The Super Admin can
+// still suspend a shop. EMI_REQUIRE_APPROVAL=true brings back the old review.
+const approvalRequired = () => process.env.EMI_REQUIRE_APPROVAL === "true";
+
+// First use by a shop owner: create their tenant (ACTIVE, or PENDING when
+// approval is required) and a first store. A shop left PENDING from before
+// approval was dropped is opened here.
 async function bootstrapTenant(owner) {
   const existing = await Tenant.findById(owner._id);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.status === "PENDING" && !approvalRequired()) {
+      await Tenant.updateOne({ _id: existing._id, status: "PENDING" }, { $set: { status: "ACTIVE", decidedAt: new Date() } });
+      existing.status = "ACTIVE";
+    }
+    return existing;
+  }
   const info = owner.businessInfo || {};
   const name = info.businessName || `${owner.name.split(" ")[0]}'s shop`;
   const stateCode = stateFromGstin(info.gstNumber) || "23";
   const prefix = (name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3) || "INV").toUpperCase().padEnd(2, "X");
   try {
-    const tenant = await Tenant.create({ _id: owner._id, name, legalName: name, gstin: info.gstNumber, stateCode, address: info.address, phone: info.businessPhone || owner.phone });
+    const tenant = await Tenant.create({ _id: owner._id, name, legalName: name, gstin: info.gstNumber, stateCode, address: info.address, phone: info.businessPhone || owner.phone, status: approvalRequired() ? "PENDING" : "ACTIVE" });
     await Store.create({ tenantId: owner._id, name: "Main store", stateCode, invoicePrefix: prefix, address: info.address, phone: info.businessPhone || owner.phone });
     return tenant;
   } catch (error) {
-    if (error.code === 11000) return Tenant.findById(owner._id); // a parallel request created it
+    if (error.code === 11000) return bootstrapTenant(owner); // a parallel request created it
     throw error;
   }
 }

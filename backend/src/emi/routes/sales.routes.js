@@ -17,13 +17,22 @@ const invoicePdf = require("../services/invoicePdf.service");
 const approvalService = require("../services/approval.service");
 const bridge = require("../services/bridge.service");
 const dues = require("../services/dues.service");
+const returns = require("../services/return.service");
 const s = require("./schemas");
+const pricing = require("../../pricing/pricing.service");
+const stock = require("../../inventory/stock.service");
+const { allowsDecimal } = require("../../inventory/units");
 
 const r = express.Router();
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const CUSTOMER_FIELDS = "name phone email platform pan address stateCode gstin kycStatus kycDocs kycVerifiedAt riskGrade totalOrders totalSpent createdAt";
+const CUSTOMER_FIELDS = "name phone email platform pan address stateCode gstin kycStatus kycDocs kycVerifiedAt riskGrade priceType totalOrders totalSpent createdAt";
+
+// Purchase cost on a bill line is for the owner and staff allowed to see it
+const COST_FIELDS = ["unitCostPaise", "costTotal"];
+const hideCost = (req, invoice) =>
+  can(req, "cost.read") ? invoice : { ...invoice, lines: (invoice.lines || []).map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !COST_FIELDS.includes(k)))) };
 
 // Store from the URL must be one of this shop's stores
 const loadStore = ah(async (req, res, next) => {
@@ -155,7 +164,10 @@ r.patch(
     if (req.body.serialized !== undefined && req.body.serialized !== product.serialized) {
       const units = await InventoryItem.countDocuments({ tenantId: req.emi.tenantId, productId: product._id });
       if (units > 0) throw new AppError(409, "Is product ke IMEI pehle se hain; serialized setting nahi badal sakte");
-      if (req.body.serialized) product.stock = 0;
+      // From now on stock is counted by IMEI
+      if (req.body.serialized) {
+        await stock.setLevel(req.emi.tenantId, { productId: product._id, to: 0, sourceType: "Product", sourceId: product._id, note: "Switched to IMEI counting", createdBy: req.user._id });
+      }
     }
     Object.assign(product, req.body);
     await product.save();
@@ -176,7 +188,7 @@ r.get(
       Invoice.aggregate([
         { $match: { tenantId: req.emi.tenantId, storeId: req.store._id, status: { $ne: "CANCELLED" } } },
         { $unwind: "$lines" },
-        { $group: { _id: "$lines.productId", qty: { $sum: "$lines.qty" } } },
+        { $group: { _id: "$lines.productId", qty: { $sum: { $ifNull: ["$lines.baseQty", "$lines.qty"] } } } },
       ]),
     ]);
     const byProduct = new Map();
@@ -185,6 +197,7 @@ r.get(
       byProduct.get(String(u.productId)).push(u.imei);
     }
     const sold = new Map(sales.map((s) => [String(s._id), s.qty]));
+    const showCost = can(req, "cost.read");
     ok(
       res,
       products.map((p) => ({
@@ -193,6 +206,11 @@ r.get(
         image: p.images?.[0] || null,
         category: p.category,
         price: Math.round(p.price * 100),
+        wholesalePrice: p.wholesalePricePaise ?? null,
+        baseUnit: p.baseUnit || "pc",
+        units: p.units || [],
+        allowDecimal: allowsDecimal(p),
+        ...(showCost && { costPaise: pricing.costPerBasePaise(p) }),
         hsn: p.hsn || "",
         gstRatePct: p.gstRatePct ?? 18,
         serialized: Boolean(p.serialized),
@@ -236,10 +254,62 @@ r.post(
     const fresh = imeis.filter((i) => !takenSet.has(i));
     if (fresh.length) {
       await InventoryItem.insertMany(fresh.map((imei) => ({ tenantId: req.emi.tenantId, storeId: req.store._id, productId: product._id, imei, addedBy: req.user._id })));
-      await Product.updateOne({ _id: product._id }, { $inc: { stock: fresh.length } });
+      await stock.move(req.emi.tenantId, {
+        productId: product._id,
+        baseQty: fresh.length,
+        type: "ADJUSTMENT",
+        sourceType: "InventoryReceipt",
+        note: `${fresh.length} IMEI received at ${req.store.name}`,
+        createdBy: req.user._id,
+      });
       await audit(req, "inventory.add", { entity: "Product", entityId: product._id, after: { store: req.store.name, count: fresh.length } });
     }
     ok(res, { added: fresh.length, duplicates: [...takenSet] }, 201);
+  })
+);
+
+// ---- Customer-wise prices ----
+
+// Price this customer starts at for each line, the last price they were
+// given, and (only for those allowed) purchase cost with a below-cost flag
+r.post(
+  "/stores/:storeId/pricing/quote",
+  need("invoice.create"),
+  loadStore,
+  s.validate(s.QuoteIn),
+  ah(async (req, res) => ok(res, await pricing.quote(req.emi.tenantId, req.body, { showCost: can(req, "cost.read", req.store._id) })))
+);
+
+r.get(
+  "/customers/:id/prices",
+  need("customer.read"),
+  ah(async (req, res) => {
+    const customer = await findCustomer(req);
+    ok(res, await pricing.listForCustomer(req.emi.tenantId, customer._id));
+  })
+);
+
+r.put(
+  "/customers/:id/prices",
+  need("invoice.discount"),
+  s.validate(s.CustomerPriceIn),
+  ah(async (req, res) => {
+    const customer = await findCustomer(req);
+    const saved = await pricing.remember(req.emi.tenantId, { customerId: customer._id, productId: req.body.productId, unit: req.body.unit, pricePaise: req.body.price, setBy: req.user._id, source: "manual" });
+    await audit(req, "customer.price", { entity: "Customer", entityId: customer._id, after: { productId: req.body.productId, unit: saved.unit, pricePaise: saved.pricePaise } });
+    ok(res, saved);
+  })
+);
+
+r.delete(
+  "/customers/:id/prices/:priceId",
+  need("invoice.discount"),
+  ah(async (req, res) => {
+    const customer = await findCustomer(req);
+    if (!isOid(req.params.priceId)) throw new AppError(400, "ID galat hai");
+    await pricing.forget(req.emi.tenantId, customer._id, req.params.priceId);
+    await audit(req, "customer.price.delete", { entity: "Customer", entityId: customer._id, after: { priceId: req.params.priceId } });
+    ok(res, { deleted: true });
   })
 );
 
@@ -252,7 +322,16 @@ r.get(
   loadStore,
   ah(async (req, res) => {
     const conf = await resolveSettings(req.emi.tenantId, req.store._id);
-    ok(res, { emi: conf.emi, credit: conf.credit, cashLimitPerTxn: conf.cashLimitPerTxn, kycRequiredAbove: conf.kycRequiredAbove, mdrPct: conf.mdrPct, gst: conf.gst, canDiscount: can(req, "invoice.discount", req.store._id) });
+    ok(res, {
+      emi: conf.emi,
+      credit: conf.credit,
+      cashLimitPerTxn: conf.cashLimitPerTxn,
+      kycRequiredAbove: conf.kycRequiredAbove,
+      mdrPct: conf.mdrPct,
+      gst: conf.gst,
+      canDiscount: can(req, "invoice.discount", req.store._id),
+      canSeeCost: can(req, "cost.read", req.store._id),
+    });
   })
 );
 
@@ -316,7 +395,7 @@ r.get(
       const q = escape(String(req.query.q));
       filter.$or = [{ invoiceNo: new RegExp(q, "i") }, { "customer.name": new RegExp(q, "i") }, { "customer.phone": new RegExp(q) }, { "lines.imei": new RegExp(q) }];
     }
-    const invoices = await Invoice.find(filter).sort({ createdAt: -1 }).limit(Math.min(Number(req.query.limit) || 200, 500)).select("-lines.listPrice").lean();
+    const invoices = await Invoice.find(filter).sort({ createdAt: -1 }).limit(Math.min(Number(req.query.limit) || 200, 500)).select("-lines.listPrice -lines.unitCostPaise -lines.costTotal").lean();
     ok(res, invoices);
   })
 );
@@ -353,7 +432,7 @@ r.get(
       Approval.find({ tenantId, $or: [{ refId: invoice._id }, { refId: invoice.emiContractId }] }).sort({ createdAt: -1 }).lean(),
       Store.findOne({ tenantId, _id: invoice.storeId }).lean(),
     ]);
-    ok(res, { invoice: { ...invoice, overdue: dues.isOverdue(invoice) }, payments, contract, nbfcCase, approvals, store });
+    ok(res, { invoice: { ...hideCost(req, invoice), overdue: dues.isOverdue(invoice) }, payments, contract, nbfcCase, approvals, store });
   })
 );
 
@@ -364,6 +443,31 @@ r.post(
   ah(async (req, res) => {
     if (!isOid(req.params.id)) throw new AppError(400, "ID galat hai");
     ok(res, await approvalService.requestInvoiceCancel(req, req.params.id, req.body.reason), 201);
+  })
+);
+
+// ---- Sale returns (some items of a bill come back) ----
+
+r.post(
+  "/invoices/:id/returns/preview",
+  need("invoice.return"),
+  s.validate(s.ReturnPreviewIn),
+  ah(async (req, res) => {
+    if (!isOid(req.params.id)) throw new AppError(400, "ID galat hai");
+    ok(res, await returns.previewReturn(req, req.params.id, req.body));
+  })
+);
+
+r.post(
+  "/invoices/:id/returns",
+  need("invoice.return"),
+  s.validate(s.ReturnIn),
+  ah(async (req, res) => {
+    if (!isOid(req.params.id)) throw new AppError(400, "ID galat hai");
+    const key = req.get("Idempotency-Key");
+    if (!key) throw new AppError(400, "Idempotency-Key header chahiye");
+    const result = await returns.returnItems(req, req.params.id, req.body, key);
+    ok(res, result, result.duplicate ? 200 : 201);
   })
 );
 

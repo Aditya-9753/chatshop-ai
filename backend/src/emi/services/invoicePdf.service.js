@@ -3,13 +3,76 @@ const path = require("path");
 const mongoose = require("mongoose");
 const PDFDocument = require("pdfkit");
 const { Invoice } = require("../models/sales");
-const { Store } = require("../models/platform");
+const { Store, Tenant } = require("../models/platform");
 const { AppError } = require("../utils/helpers");
 
-const DEVANAGARI_FONT = path.resolve(
-  __dirname,
-  "../../../node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff",
-);
+// Noto Sans comes in per-script subsets: Latin letters and digits are in
+// one file, Devanagari letters and ₹ in another. Each piece of text is
+// drawn in runs, each run in the file that has its glyphs (see scriptRuns).
+const FONT_DIR = path.resolve(__dirname, "../../../node_modules/@fontsource/noto-sans-devanagari/files");
+const FONTS = {
+  latin: path.join(FONT_DIR, "noto-sans-devanagari-latin-400-normal.woff"),
+  latinBold: path.join(FONT_DIR, "noto-sans-devanagari-latin-700-normal.woff"),
+  deva: path.join(FONT_DIR, "noto-sans-devanagari-devanagari-400-normal.woff"),
+  devaBold: path.join(FONT_DIR, "noto-sans-devanagari-devanagari-700-normal.woff"),
+};
+// Kept for callers that pick a font before writing; every write re-picks per run
+const DEVANAGARI_FONT = FONTS.deva;
+
+// Devanagari block, Vedic extensions, joiners and the rupee sign
+const DEVA_CHAR = /[\u0900-\u097F\u1CD0-\u1CFF\uA8E0-\uA8FF\u200C\u200D\u20B9]/;
+
+// "₹1,200 रमेश" -> [["deva","₹"],["latin","1,200 "],["deva","रमेश"]]
+function scriptRuns(text) {
+  const runs = [];
+  for (const ch of String(text)) {
+    const script = DEVA_CHAR.test(ch) ? "deva" : "latin";
+    const last = runs[runs.length - 1];
+    // Spaces stay with the run they're in
+    if (last && (last[0] === script || ch === " ")) last[1] += ch;
+    else runs.push([script, ch]);
+  }
+  return runs;
+}
+
+// doc.text that switches font per script run; opts.bold picks the 700 weight
+function withScriptFonts(doc) {
+  const raw = doc.text.bind(doc);
+  doc.text = (text, x, y, opts) => {
+    if (typeof x === "object" && x !== null) [opts, x, y] = [x, undefined, undefined];
+    const { bold, ...rest } = opts || {};
+    const runs = scriptRuns(text ?? "");
+    if (!runs.length) runs.push(["latin", ""]);
+    const fontOf = (script) => FONTS[bold ? `${script}Bold` : script];
+    // PDFKit can't right-align or centre a line made of several fonts: when
+    // it fits on one line, measure the runs and place each one ourselves
+    if (runs.length > 1 && x !== undefined && rest.width && (rest.align === "right" || rest.align === "center")) {
+      const widths = runs.map(([script, part]) => doc.font(fontOf(script)).widthOfString(part));
+      const total = widths.reduce((a, w) => a + w, 0);
+      if (total <= rest.width) {
+        const top = y ?? doc.y;
+        let left = x + (rest.align === "right" ? rest.width - total : (rest.width - total) / 2);
+        runs.forEach(([script, part], i) => {
+          doc.font(fontOf(script));
+          raw(part, left, top, { lineBreak: false });
+          left += widths[i];
+        });
+        doc.x = x;
+        doc.y = top + doc.currentLineHeight(true);
+        return doc;
+      }
+    }
+    runs.forEach(([script, part], i) => {
+      doc.font(fontOf(script));
+      const more = i < runs.length - 1;
+      if (i === 0) raw(part, x, y, { ...rest, continued: more || rest.continued });
+      else raw(part, { continued: more || rest.continued });
+    });
+    return doc;
+  };
+  return doc;
+}
+
 const GRIDFS_BUCKET = "whatsappInvoicePdfs";
 let gridFsIndexPromise;
 
@@ -41,24 +104,30 @@ async function loadInvoice(tenantId, invoiceId) {
   if (!invoice) throw new AppError(404, "Invoice nahi mila");
   const store = await Store.findOne({ tenantId, _id: invoice.storeId }).lean();
   if (!store) throw new AppError(404, "Invoice store nahi mila");
-  return { invoice, store };
+  // Bills made before the shop saved terms print its current terms
+  const tenant = invoice.seller?.terms ? null : await Tenant.findById(tenantId).select("invoiceTerms").lean();
+  const terms = invoice.seller?.terms ?? tenant?.invoiceTerms ?? "";
+  return { invoice, store, terms };
 }
 
-function renderInvoicePdf({ invoice, store }) {
+function renderInvoicePdf({ invoice, store, terms = "" }) {
+  const noGst = invoice.taxMode === "NONE";
+  const termLines = String(terms || "").split("\n").map((t) => t.trim()).filter(Boolean);
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 42, bufferPages: true });
+    const doc = withScriptFonts(new PDFDocument({ size: "A4", margin: 42, bufferPages: true }));
     const chunks = [];
     doc.on("data", (chunk) => chunks.push(chunk));
     doc.on("error", reject);
     doc.on("end", () => resolve(Buffer.concat(chunks)));
 
     doc.font(DEVANAGARI_FONT).fontSize(18).fillColor("#111827");
-    doc.text("TAX INVOICE", { align: "right" });
+    doc.fillColor("#312e81").text(noGst ? "INVOICE" : "TAX INVOICE", { align: "right", bold: true });
     doc.moveDown(0.5);
-    doc.font(DEVANAGARI_FONT).fontSize(11).text(invoice.seller?.storeName || store.name || "");
+    doc.font(DEVANAGARI_FONT).fontSize(14).fillColor("#111827").text(invoice.seller?.legalName || invoice.seller?.name || store.name || "", { bold: true });
     doc.font(DEVANAGARI_FONT).fontSize(9).fillColor("#374151");
-    doc.text(invoice.seller?.legalName || invoice.seller?.name || "");
+    doc.text(invoice.seller?.storeName || store.name || "");
     doc.text(invoice.seller?.address || store.address || "");
+    if (invoice.seller?.phone || store.phone) doc.text(`Phone: ${invoice.seller?.phone || store.phone}`);
     if (invoice.seller?.gstin) doc.text(`GSTIN: ${invoice.seller.gstin}`);
     doc.moveDown(0.8);
 
@@ -98,7 +167,9 @@ function renderInvoicePdf({ invoice, store }) {
       }
       const y = doc.y;
       doc.font(DEVANAGARI_FONT).fontSize(8).fillColor("#111827");
-      doc.text(String(line.name || "").slice(0, 60), columns.item + 4, y, { width: 230 });
+      // The unit sold goes with the name ("Sugar · kg"): the qty column is narrow
+      const unit = line.unit && line.unit !== "pc" ? ` · ${line.unit}` : "";
+      doc.text(`${String(line.name || "").slice(0, 60)}${unit}`, columns.item + 4, y, { width: 230 });
       doc.text(String(line.hsn || ""), columns.hsn, y, { width: 50 });
       doc.text(String(line.qty || 0), columns.qty, y, { width: 30, align: "right" });
       doc.text(money(line.taxable), columns.taxable, y, { width: 60, align: "right" });
@@ -112,21 +183,52 @@ function renderInvoicePdf({ invoice, store }) {
     doc.moveDown(0.5);
     const totalX = 330;
     const totalY = doc.y;
+    // Only the taxes this bill has (none on a bill without GST)
+    const rows = noGst
+      ? []
+      : [
+          ["Taxable", invoice.taxable],
+          ...(invoice.igst ? [["IGST", invoice.igst]] : [["CGST", invoice.cgst], ["SGST", invoice.sgst]]),
+        ];
+    if (invoice.discount) rows.push(["Discount (included)", invoice.discount]);
     doc.font(DEVANAGARI_FONT).fontSize(9).fillColor("#374151");
-    doc.text("Taxable", totalX, totalY);
-    doc.text(money(invoice.taxable), 455, totalY, { width: 95, align: "right" });
-    doc.text("CGST", totalX, totalY + 15);
-    doc.text(money(invoice.cgst), 455, totalY + 15, { width: 95, align: "right" });
-    doc.text("SGST", totalX, totalY + 30);
-    doc.text(money(invoice.sgst), 455, totalY + 30, { width: 95, align: "right" });
-    doc.text("IGST", totalX, totalY + 45);
-    doc.text(money(invoice.igst), 455, totalY + 45, { width: 95, align: "right" });
-    doc.font(DEVANAGARI_FONT).fontSize(11).fillColor("#111827");
-    doc.text("Grand total", totalX, totalY + 66);
-    doc.text(money(invoice.grossTotal), 455, totalY + 66, { width: 95, align: "right" });
-    doc.font(DEVANAGARI_FONT).fontSize(9);
-    doc.text(`Paid: ${money(invoice.amountPaid ?? invoice.paidAtSale)}`, totalX, totalY + 84);
-    if (invoice.balanceDue > 0) doc.text(`Balance due: ${money(invoice.balanceDue)}`, totalX, totalY + 99);
+    let y = totalY;
+    for (const [label, value] of rows) {
+      doc.text(label, totalX, y);
+      doc.text(money(value), 455, y, { width: 95, align: "right" });
+      y += 15;
+    }
+    doc.rect(totalX - 6, y + 2, 559 - totalX, 22).fill("#312e81");
+    doc.font(DEVANAGARI_FONT).fontSize(11).fillColor("#ffffff");
+    doc.text("Grand total", totalX, y + 6, { bold: true });
+    doc.text(money(invoice.grossTotal), 440, y + 6, { width: 110, align: "right", bold: true });
+    y += 32;
+    doc.font(DEVANAGARI_FONT).fontSize(9).fillColor("#374151");
+    doc.text(`Paid: ${money(invoice.amountPaid ?? invoice.paidAtSale)}`, totalX, y);
+    if (invoice.balanceDue > 0) {
+      doc.fillColor("#b91c1c").text(`Balance due: ${money(invoice.balanceDue)}`, totalX, y + 15);
+      y += 15;
+    }
+    doc.y = y + 28;
+
+    // Terms (left) and signature (right), kept together on one page
+    const termsHeight = termLines.length ? 18 + termLines.length * 13 : 12;
+    if (doc.y + Math.max(termsHeight, 60) > 790) doc.addPage();
+    const footY = doc.y;
+    doc.moveTo(42, footY - 8).lineTo(553, footY - 8).strokeColor("#e5e7eb").stroke();
+    if (termLines.length) {
+      doc.font(DEVANAGARI_FONT).fontSize(8).fillColor("#6b7280").text("TERMS & CONDITIONS", 42, footY, { width: 300 });
+      doc.fontSize(8).fillColor("#374151");
+      termLines.forEach((t, i) => doc.text(`${i + 1}. ${t}`, 42, footY + 14 + i * 13, { width: 300 }));
+    } else {
+      doc.font(DEVANAGARI_FONT).fontSize(8).fillColor("#6b7280").text("This is a computer generated invoice.", 42, footY, { width: 300 });
+    }
+    const shop = invoice.seller?.legalName || invoice.seller?.name || store.name || "";
+    doc.font(DEVANAGARI_FONT).fontSize(9).fillColor("#111827").text(`For ${shop}`, 360, footY, { width: 193, align: "right" });
+    doc.moveTo(400, footY + 44).lineTo(553, footY + 44).strokeColor("#9ca3af").stroke();
+    doc.fontSize(8).fillColor("#6b7280").text("Authorised signatory", 360, footY + 48, { width: 193, align: "right" });
+    doc.y = Math.max(doc.y, footY + 70);
+    doc.fontSize(8).fillColor("#6b7280").text("Thank you for shopping with us!", 42, doc.y, { width: 511, align: "center" });
     doc.end();
   });
 }

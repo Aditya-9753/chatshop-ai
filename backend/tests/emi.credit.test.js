@@ -40,7 +40,7 @@ async function setupShop(name) {
   const { token, user } = await registerUser(app, { businessName: name });
   const tenantId = user.id || user._id;
   const owner = as(token);
-  assert.equal((await owner.get("/me")).status, 403); // first visit asks the Super Admin
+  assert.equal((await owner.get("/me")).status, 200); // billing opens on the first visit
   assert.equal((await platform.patch(`/super/tenants/${tenantId}`, { status: "ACTIVE" })).status, 200);
   const store = (await owner.get("/me")).body.data.stores[0];
   const product = await models.Product.create({ userId: tenantId, name: "Cement bag", price: 1000, hsn: "2523", gstRatePct: 28, stock: 10 });
@@ -144,7 +144,7 @@ test("pay later: nothing paid now, due date rules, dues list, overdue, reminders
   const before = (await models.Product.findById(s.product._id)).stock;
   const req = await s.owner.post(`/invoices/${second.body.data.invoiceId}/cancel-request`, { reason: "returned" });
   assert.equal(req.status, 201, JSON.stringify(req.body));
-  assert.equal((await s.owner.post(`/approvals/${req.body.data._id}/decide`, { decision: "APPROVED", note: "ok" })).status, 200);
+  assert.equal(req.body.data.status, "APPROVED", "the owner's own cancel needs no second step");
   assert.equal((await models.Product.findById(s.product._id)).stock, before + 1);
   const reversed = await models.Payment.find({ tenantId: s.tenantId, invoiceId: second.body.data.invoiceId });
   assert.ok(reversed.every((p) => p.status === "REVERSED"));

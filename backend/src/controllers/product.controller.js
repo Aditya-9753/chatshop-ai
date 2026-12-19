@@ -44,7 +44,8 @@ exports.createProduct = async (req, res) => {
       productData.comparePrice = parseFloat(productData.comparePrice);
     }
     if (productData.stock) {
-      productData.stock = parseInt(productData.stock, 10);
+      // Decimal for kg / litre products; the service checks the unit
+      productData.stock = parseFloat(productData.stock);
     }
 
     // Add image to images array if file was uploaded
@@ -83,7 +84,8 @@ exports.updateProduct = async (req, res) => {
       productData.comparePrice = parseFloat(productData.comparePrice);
     }
     if (productData.stock) {
-      productData.stock = parseInt(productData.stock, 10);
+      // Decimal for kg / litre products; the service checks the unit
+      productData.stock = parseFloat(productData.stock);
     }
 
     // Add image to images array if file was uploaded

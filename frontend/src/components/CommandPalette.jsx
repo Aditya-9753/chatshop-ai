@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { FEATURES } from "../config/features";
 import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Moon, Plus, Search, ShoppingCart, Sun, User } from "lucide-react";
@@ -77,14 +78,19 @@ export default function CommandPalette({ open, onOpenChange }) {
         <Command.Empty className="py-10 text-center text-sm text-fg-muted">No results.</Command.Empty>
 
         <Command.Group heading="Actions" className={groupClass}>
-          <Command.Item className={itemClass} onSelect={() => run(() => navigate("/dashboard/orders?new=1"))}>
-            <Plus className="h-4 w-4 text-fg-muted" /> New order
+          <Command.Item className={itemClass} onSelect={() => run(() => navigate("/dashboard/billing/sale"))} keywords={["sale", "invoice", "bill"]}>
+            <Plus className="h-4 w-4 text-fg-muted" /> New bill
           </Command.Item>
+          {FEATURES.inbox && (
+            <Command.Item className={itemClass} onSelect={() => run(() => navigate("/dashboard/orders?new=1"))}>
+              <Plus className="h-4 w-4 text-fg-muted" /> New order
+            </Command.Item>
+          )}
           <Command.Item className={itemClass} onSelect={() => run(() => navigate("/dashboard/customers?new=1"))}>
-            <Plus className="h-4 w-4 text-fg-muted" /> New customer
+            <Plus className="h-4 w-4 text-fg-muted" /> New party (customer)
           </Command.Item>
           <Command.Item className={itemClass} onSelect={() => run(() => navigate("/dashboard/products?new=1"))}>
-            <Plus className="h-4 w-4 text-fg-muted" /> New product
+            <Plus className="h-4 w-4 text-fg-muted" /> New item
           </Command.Item>
           <Command.Item className={itemClass} onSelect={() => run(toggleTheme)} keywords={["theme", "dark", "light"]}>
             {isDarkMode ? <Sun className="h-4 w-4 text-fg-muted" /> : <Moon className="h-4 w-4 text-fg-muted" />}
@@ -101,7 +107,7 @@ export default function CommandPalette({ open, onOpenChange }) {
         </Command.Group>
 
         {customers.length > 0 && (
-          <Command.Group heading="Customers" className={groupClass}>
+          <Command.Group heading="Parties" className={groupClass}>
             {customers.map((customer) => (
               <Command.Item
                 key={customer._id}
@@ -119,7 +125,7 @@ export default function CommandPalette({ open, onOpenChange }) {
         )}
 
         {orders.length > 0 && (
-          <Command.Group heading="Orders" className={groupClass}>
+          <Command.Group heading={FEATURES.inbox ? "Orders" : "Bills"} className={groupClass}>
             {orders.map((order) => (
               <Command.Item
                 key={order._id}

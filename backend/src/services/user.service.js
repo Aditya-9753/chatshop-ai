@@ -210,6 +210,11 @@ class UserService {
     for (const field of FIELDS) {
       if (typeof businessData[field] === "string") user.businessInfo[field] = businessData[field].trim();
     }
+    if (typeof businessData.upiId === "string") {
+      const upiId = businessData.upiId.trim();
+      if (upiId && !require("../khata/reminder.service").validVpa(upiId)) throw badRequest("Enter a UPI ID like yourshop@okaxis");
+      user.businessInfo.upiId = upiId;
+    }
 
     if (businessData.invoiceSettings !== undefined) {
       const settings = businessData.invoiceSettings;

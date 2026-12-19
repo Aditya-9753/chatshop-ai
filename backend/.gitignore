@@ -5,3 +5,4 @@ uploads/
 .env.bak
 .env.*.bak
 data/
+private/

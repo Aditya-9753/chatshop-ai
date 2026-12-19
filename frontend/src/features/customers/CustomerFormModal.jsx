@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from "react";
+import { FEATURES } from "../../config/features";
 import { Alert, Button, Input, Modal, Select, Textarea } from "../../components/ui";
 
-const EMPTY = { name: "", phone: "", email: "", platform: "whatsapp", notes: "" };
+const EMPTY = { name: "", phone: "", email: "", platform: "whatsapp", notes: "", priceType: "retail" };
+
+const PRICE_TYPES = [
+  { value: "retail", label: "Retail (default prices)" },
+  { value: "wholesale", label: "Wholesale (wholesale prices)" },
+];
 
 const PLATFORMS = [
   { value: "whatsapp", label: "WhatsApp" },
@@ -19,7 +25,7 @@ export default function CustomerFormModal({ open, onOpenChange, customer, onSave
 
   useEffect(() => {
     if (!open) return;
-    setForm(customer ? { ...EMPTY, ...customer, notes: customer.notes || "" } : EMPTY);
+    setForm(customer ? { ...EMPTY, ...customer, notes: customer.notes || "", priceType: customer.priceType || "retail" } : EMPTY);
     setErrors({});
     setError("");
   }, [open, customer]);
@@ -33,7 +39,8 @@ export default function CustomerFormModal({ open, onOpenChange, customer, onSave
     e.preventDefault();
     const next = {};
     if (!form.name.trim()) next.name = "Enter a name";
-    if (form.platform === "whatsapp" && !form.phone.trim()) next.phone = "WhatsApp customers need a phone number";
+    // Without the inbox a shop customer may have no phone (walk-in); bills and udhaar reminders need one
+    if (FEATURES.inbox && form.platform === "whatsapp" && !form.phone.trim()) next.phone = "WhatsApp customers need a phone number";
     if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) next.email = "Enter a valid email";
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -46,6 +53,7 @@ export default function CustomerFormModal({ open, onOpenChange, customer, onSave
         email: form.email.trim(),
         platform: form.platform,
         notes: form.notes.trim(),
+        priceType: form.priceType,
       });
       onOpenChange(false);
     } catch (err) {
@@ -76,9 +84,12 @@ export default function CustomerFormModal({ open, onOpenChange, customer, onSave
         <Input label="Name" required value={form.name} onChange={set("name")} error={errors.name} autoFocus />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input label="Phone" type="tel" value={form.phone} onChange={set("phone")} error={errors.phone} placeholder="+91 98765 43210" />
-          <Select label="Channel" value={form.platform} onChange={set("platform")} options={PLATFORMS} disabled={editing} />
+          {FEATURES.inbox && <Select label="Channel" value={form.platform} onChange={set("platform")} options={PLATFORMS} disabled={editing} />}
         </div>
-        <Input label="Email" type="email" value={form.email} onChange={set("email")} error={errors.email} hint="Optional" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="Email" type="email" value={form.email} onChange={set("email")} error={errors.email} hint="Optional" />
+          <Select label="Price list" value={form.priceType} onChange={set("priceType")} options={PRICE_TYPES} hint="Which price a new bill starts at" />
+        </div>
         <Textarea label="Notes" rows={2} value={form.notes} onChange={set("notes")} hint="Optional" />
         {error && <Alert tone="danger">{error}</Alert>}
       </form>

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, IndianRupee, MessageSquare, Percent, Plus, ShoppingCart, UserPlus } from "lucide-react";
+import { Clock, IndianRupee, MessageSquare, Percent, Plus, Receipt, ShoppingCart, UserPlus } from "lucide-react";
+import { FEATURES } from "../config/features";
 import { useAuth } from "../context/AuthContext";
 import analyticsService from "../services/analytics.service";
 import { Button, Card, CardBody, CardHeader, ErrorState, PageHeader, Skeleton, StatCard } from "../components/ui";
 import { ChannelSplit, ChartCard, seriesStats } from "../components/charts/Charts";
-import { ChannelStatus, NeedsAttention, OnboardingChecklist } from "../features/dashboard/Attention";
+import { ChannelStatus, NeedsAttention, ONBOARDING_KEY, OnboardingChecklist } from "../features/dashboard/Attention";
 import { QuickActionsCard, RecentActivity, UpgradeCard } from "../features/dashboard/ShopWidgets";
 import { formatCurrency, formatCurrencyCompact, formatDuration, formatNumber, percentChange } from "../utils/format";
 
@@ -91,12 +92,21 @@ const Dashboard = () => {
                 </button>
               ))}
             </div>
-            <Button as={Link} to="/dashboard/messages" variant="secondary" icon={MessageSquare}>
-              Open inbox
-            </Button>
-            <Button as={Link} to="/dashboard/orders?new=1" icon={Plus}>
-              New order
-            </Button>
+            {FEATURES.inbox && (
+              <Button as={Link} to="/dashboard/messages" variant="secondary" icon={MessageSquare}>
+                Open inbox
+              </Button>
+            )}
+            {FEATURES.inbox && (
+              <Button as={Link} to="/dashboard/orders?new=1" variant="secondary" icon={Plus}>
+                New order
+              </Button>
+            )}
+            {user?.role !== "admin" && (
+              <Button as={Link} to="/dashboard/billing/sale" icon={Receipt}>
+                New bill
+              </Button>
+            )}
           </>
         }
       />
@@ -109,9 +119,9 @@ const Dashboard = () => {
         <DashboardSkeleton />
       ) : (
         <>
-          {!data.onboarding.whatsappConnected && user?.role !== "admin" && <OnboardingChecklist onboarding={data.onboarding} />}
+          {!data.onboarding[ONBOARDING_KEY] && user?.role !== "admin" && <OnboardingChecklist onboarding={data.onboarding} />}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${FEATURES.inbox ? "xl:grid-cols-5" : "xl:grid-cols-3"}`}>
             <StatCard
               label="Revenue"
               icon={IndianRupee}
@@ -133,6 +143,7 @@ const Dashboard = () => {
               delta={percentChange(kpi("newCustomers").current, kpi("newCustomers").previous)}
               sparkline={spark("newCustomers")}
             />
+            {FEATURES.inbox && (
             <StatCard
               label="Median response time"
               icon={Clock}
@@ -144,12 +155,15 @@ const Dashboard = () => {
               }
               invertDelta
             />
-            <StatCard
-              label="Conversion rate"
-              icon={Percent}
-              value={`${data.conversionRate ?? 0}%`}
-              deltaNote="Orders per customer, all time"
-            />
+            )}
+            {FEATURES.inbox && (
+              <StatCard
+                label="Conversion rate"
+                icon={Percent}
+                value={`${data.conversionRate ?? 0}%`}
+                deltaNote="Orders per customer, all time"
+              />
+            )}
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -164,18 +178,20 @@ const Dashboard = () => {
                 average
                 summary={revenueSummary(data)}
               />
+              {FEATURES.inbox && (
               <Card>
                 <CardHeader title="Messages by channel" description={`${rangeLabel[0].toUpperCase()}${rangeLabel.slice(1)}, both directions`} />
                 <CardBody>
                   <ChannelSplit rows={data.channelStats} valueKey="messages" format={formatNumber} />
                 </CardBody>
               </Card>
-              <RecentActivity items={data.recentActivity || []} />
+              )}
+              <RecentActivity items={(data.recentActivity || []).filter((item) => FEATURES.inbox || item.kind !== "message")} />
             </div>
             <div className="flex flex-col gap-6">
               <QuickActionsCard />
               <NeedsAttention attention={data.attention} />
-              <ChannelStatus channels={data.channels} />
+              {FEATURES.inbox && <ChannelStatus channels={data.channels} />}
               {user?.role !== "admin" && <UpgradeCard plan={user?.subscription?.plan} />}
             </div>
           </div>

@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { FEATURES } from "../../config/features";
 import { ArrowRight, CheckCircle2, Circle, Clock, MessageSquare, PackageX, ShoppingCart } from "lucide-react";
 import { Avatar, Button, Card, CardHeader, ChannelBadge, cn } from "../../components/ui";
 import { formatRelative } from "../../utils/format";
@@ -33,6 +34,7 @@ export function NeedsAttention({ attention }) {
   return (
     <Card>
       <CardHeader title="Needs attention" description="Oldest first" />
+      {FEATURES.inbox && (
       <AttentionGroup icon={MessageSquare} title="Unanswered chats" count={unansweredCount} to="/dashboard/messages" empty="Every chat has a reply.">
         {unansweredChats.map((chat) => (
           <li key={chat._id}>
@@ -53,6 +55,8 @@ export function NeedsAttention({ attention }) {
           </li>
         ))}
       </AttentionGroup>
+      )}
+      {FEATURES.inbox && (
       <AttentionGroup icon={ShoppingCart} title="Pending orders" count={pendingCount} to="/dashboard/orders?status=pending" empty="No orders waiting.">
         {pendingOrders.map((order) => (
           <li key={order._id}>
@@ -69,6 +73,7 @@ export function NeedsAttention({ attention }) {
           </li>
         ))}
       </AttentionGroup>
+      )}
       <AttentionGroup
         icon={PackageX}
         title={`Low stock (≤ ${lowStockThreshold})`}
@@ -122,12 +127,20 @@ export function ChannelStatus({ channels }) {
   );
 }
 
+// With the inbox off (WhatsApp Assistant launch) "connected" means the
+// owner's own number is linked to the assistant, not the customer inbox
+export const ONBOARDING_KEY = FEATURES.inbox ? "whatsappConnected" : "assistantConnected";
+
 const STEPS = [
   { key: "businessProfile", title: "Add your business name", to: "/dashboard/settings?tab=profile" },
-  { key: "whatsappConnected", title: "Connect WhatsApp", to: "/dashboard/settings?tab=channels", primary: true },
-  { key: "firstProduct", title: "Add your first product", to: "/dashboard/products?new=1" },
+  FEATURES.inbox
+    ? { key: "whatsappConnected", title: "Connect WhatsApp", to: "/dashboard/settings?tab=channels", primary: true }
+    : { key: "assistantConnected", title: "Link your WhatsApp", to: "/dashboard/assistant", primary: true },
+  { key: "firstProduct", title: FEATURES.inbox ? "Add your first product" : "Add your first item", to: "/dashboard/products?new=1" },
   { key: "firstCustomer", title: "Add a customer", to: "/dashboard/customers?new=1" },
-  { key: "firstOrder", title: "Create an order", to: "/dashboard/orders?new=1" },
+  FEATURES.inbox
+    ? { key: "firstOrder", title: "Create an order", to: "/dashboard/orders?new=1" }
+    : { key: "firstOrder", title: "Make your first bill", to: "/dashboard/billing/sale" },
 ];
 
 // Shown until WhatsApp is connected
@@ -141,7 +154,10 @@ export function OnboardingChecklist({ onboarding }) {
         <div>
           <h2 className="text-sm font-semibold text-fg">Set up your shop</h2>
           <p className="mt-0.5 text-caption text-fg-muted">
-            {done} of {STEPS.length} done. Connect WhatsApp to start receiving customer messages here.
+            {done} of {STEPS.length} done.{" "}
+            {FEATURES.inbox
+              ? "Connect WhatsApp to start receiving customer messages here."
+              : "Link your WhatsApp number to run the shop by message: bills, stock, udhaar and reports."}
           </p>
           <div className="mt-3 h-1 w-56 max-w-full rounded-full bg-surface-3" aria-hidden="true">
             <div className="h-1 rounded-full bg-accent transition-[width]" style={{ width: `${(done / STEPS.length) * 100}%` }} />

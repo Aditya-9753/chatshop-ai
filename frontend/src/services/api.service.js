@@ -68,6 +68,8 @@ api.interceptors.response.use(
         message: data?.message || "Something went wrong",
         errors: data?.errors,
         code: data?.code,
+        // Some errors point at a record (e.g. the bill a duplicate photo belongs to)
+        data: data?.data,
       });
     } else if (error.request) {
       // Request made but no response

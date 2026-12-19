@@ -28,8 +28,11 @@ const CheckoutIn = z.object({
       z.object({
         productId: id,
         imei: z.string().trim().min(4).max(40).optional(),
-        qty: z.number().int().min(1).max(1000).optional(),
+        // Decimal for kg / litre; the product's unit decides (checked in checkout)
+        qty: z.number().positive().max(1000000).optional(),
+        unit: z.string().trim().min(1).max(20).optional(),
         price: positivePaise.optional(),
+        rememberPrice: z.boolean().optional(),
       })
     )
     .min(1, "Kam se kam ek item chahiye")
@@ -69,6 +72,17 @@ const EmiPreviewIn = z.object({
 
 const PaymentIn = z.object({ method, amount: positivePaise, txnRef: z.string().trim().max(80).optional() });
 
+const QuoteIn = z.object({
+  customerId: id.optional(),
+  items: z.array(z.object({ productId: id, unit: z.string().trim().max(20).optional(), price: positivePaise.optional() })).min(1).max(50),
+});
+
+const CustomerPriceIn = z.object({
+  productId: id,
+  unit: z.string().trim().max(20).optional(),
+  price: positivePaise,
+});
+
 const CustomerIn = z.object({
   name: z.string().trim().min(1, "Naam daalo").max(120),
   phone: z.string().trim().regex(/^\+?[\d\s-]{10,16}$/, "Mobile number galat hai"),
@@ -77,6 +91,7 @@ const CustomerIn = z.object({
   address: z.string().max(300).optional(),
   stateCode: stateCode.optional().or(z.literal("")),
   gstin: gstin.optional().or(z.literal("")),
+  priceType: z.enum(["retail", "wholesale"]).optional(),
 });
 const CustomerPatch = CustomerIn.partial();
 
@@ -100,6 +115,15 @@ const ProductGstIn = z.object({
 });
 
 const ReasonIn = z.object({ reason: z.string().trim().min(3, "Kaaran likho").max(300) });
+// Sale return: which bill lines (index) and how much of each came back
+const ReturnItems = z.array(z.object({ index: z.number().int().min(0).max(500), qty: z.number().positive().max(1e6) })).min(1).max(100);
+const ReturnPreviewIn = z.object({ items: ReturnItems });
+const ReturnIn = z.object({
+  items: ReturnItems,
+  refundMethod: z.enum(["CASH", "UPI", "BANK"]).optional(),
+  reason: z.string().trim().max(300).optional(),
+  expectedTotal: z.number().int().min(0).optional(),
+});
 const ForecloseIn = z.object({ method, txnRef: z.string().trim().max(80).optional(), reason: z.string().trim().max(300).optional() });
 const FollowUpIn = z.object({
   outcome: z.enum(["CALLED", "NO_ANSWER", "PROMISED_TO_PAY", "VISITED", "DISPUTE", "OTHER"]),
@@ -133,6 +157,7 @@ const TenantIn = z.object({
   stateCode: stateCode.optional(),
   address: z.string().max(300).optional(),
   phone: z.string().max(20).optional(),
+  invoiceTerms: z.string().max(1000, "Terms 1000 characters se chhote rakho").optional(),
 });
 
 const RoleIn = z.object({ role: z.enum(["STORE_ADMIN", "CASHIER", "ACCOUNTANT", "AGENT", "CUSTOM"]), customRoleId: id.optional(), storeId: id.nullable().optional() });
@@ -170,11 +195,15 @@ const PartnerIn = z.object({
 const JobIn = z.object({ asOf: date.optional() });
 
 module.exports = {
+  ReturnPreviewIn,
+  ReturnIn,
   validate,
   CheckoutIn,
   EmiPreviewIn,
   PaymentIn,
   CustomerIn,
+  QuoteIn,
+  CustomerPriceIn,
   CustomerPatch,
   KycIn,
   InventoryIn,

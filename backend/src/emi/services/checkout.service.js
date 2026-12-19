@@ -6,11 +6,14 @@ const { InventoryItem, Invoice, Payment } = require("../models/sales");
 const { EmiContract, EmiInstallment, NbfcCase, NbfcPartner, Approval } = require("../models/finance");
 const { checkout } = require("../domain/checkout");
 const { GATEWAY_METHODS } = require("../domain/mdr");
-const { rupees, fmt } = require("../domain/money");
+const { fmt } = require("../domain/money");
 const { AppError, withTxn, nextSeq, pad, saveJournals, audit, today } = require("../utils/helpers");
 const { resolveSettings } = require("./settings.service");
 const { can } = require("../middleware/rbac");
 const bridge = require("./bridge.service");
+const pricing = require("../../pricing/pricing.service");
+const stock = require("../../inventory/stock.service");
+const { allowsDecimal, toBase, roundQty } = require("../../inventory/units");
 const { assertWithinLimit } = require("../../billing/subscriptions");
 
 const saleSummary = (invoice, extra = {}) => ({
@@ -28,15 +31,18 @@ const saleSummary = (invoice, extra = {}) => ({
 
 /**
  * Everything the domain checkout() needs, read from the database: the
- * customer, the store, real prices from the catalog (never the client's),
- * the IMEIs in stock and the effective settings.
+ * customer, the store, the price this customer starts at for each line
+ * (pricing.service, never the client's), purchase cost, the IMEIs in stock
+ * and the effective settings.
  */
-async function loadSale(req, storeId, body) {
+async function loadSale(req, storeId, body, { draftCustomer } = {}) {
   const tenantId = req.emi.tenantId;
   const store = await Store.findOne({ _id: storeId, tenantId, active: true });
   if (!store) throw new AppError(404, "Store nahi mila");
 
-  const customer = await Customer.findOne({ _id: body.customerId, userId: tenantId });
+  // A preview may price a customer not saved yet (WhatsApp bill for a new
+  // customer: saved only after the owner confirms). Never used to save a sale.
+  const customer = draftCustomer || (await Customer.findOne({ _id: body.customerId, userId: tenantId }));
   if (!customer) throw new AppError(404, "Customer nahi mila");
   // Skipping GST is the owner's or a Store Admin's call, not a cashier's
   if (body.withoutGst === true && !can(req, "invoice.discount", store._id)) {
@@ -47,12 +53,24 @@ async function loadSale(req, storeId, body) {
   const products = await Product.find({ _id: { $in: productIds }, userId: tenantId, isActive: true });
   const byId = new Map(products.map((p) => [String(p._id), p]));
 
+  const canChangePrice = can(req, "invoice.discount", store._id);
+  if (body.items.some((i) => i.rememberPrice) && !canChangePrice) {
+    throw new AppError(403, "Customer ka price yaad rakhna sirf owner ya Store Admin kar sakta hai");
+  }
+  const savedPrices = await pricing.customerPricesFor(tenantId, customer._id, productIds);
+
   const qtyByProduct = {};
   const items = [];
   for (const item of body.items) {
     const product = byId.get(String(item.productId));
     if (!product) throw new AppError(422, "Product nahi mila ya band hai");
-    const qty = item.qty || 1;
+    const qty = item.qty ?? 1;
+    let price;
+    try {
+      price = pricing.resolvePrice({ product, customer, unit: product.serialized ? undefined : item.unit, customerPrices: savedPrices });
+    } catch (error) {
+      throw new AppError(422, error.message);
+    }
 
     if (product.serialized) {
       const unit = await InventoryItem.findOne({ tenantId, imei: item.imei });
@@ -61,8 +79,8 @@ async function loadSale(req, storeId, body) {
       if (String(unit.storeId) !== String(store._id)) throw new AppError(422, `IMEI ${item.imei} is store me nahi hai`);
       if (String(unit.productId) !== String(product._id)) throw new AppError(422, `IMEI ${item.imei} ${product.name} ka nahi hai`);
     } else {
-      qtyByProduct[product._id] = (qtyByProduct[product._id] || 0) + qty;
-      if (qtyByProduct[product._id] > (product.stock || 0)) throw new AppError(422, `${product.name}: stock me sirf ${product.stock || 0} hai`);
+      qtyByProduct[product._id] = roundQty((qtyByProduct[product._id] || 0) + toBase(qty, price.factor));
+      if (qtyByProduct[product._id] > (product.stock || 0)) throw new AppError(422, `${product.name}: stock me sirf ${product.stock || 0} ${product.baseUnit || "pc"} hai`);
     }
 
     items.push({
@@ -70,8 +88,14 @@ async function loadSale(req, storeId, body) {
       name: product.name,
       hsn: product.hsn || "",
       gstRatePct: product.gstRatePct ?? 18,
-      listPrice: rupees(product.price),
+      listPrice: price.listPrice,
+      priceSource: price.source,
+      unit: price.unit,
+      unitFactor: price.factor,
+      allowDecimal: allowsDecimal(product),
+      unitCostPaise: price.unitCostPaise,
       price: item.price,
+      remember: Boolean(item.rememberPrice),
       qty,
       imei: product.serialized ? item.imei : undefined,
       serialized: product.serialized,
@@ -90,7 +114,7 @@ async function loadSale(req, storeId, body) {
     store: { stateCode: store.stateCode },
     customer: { kycStatus: customer.kycStatus, stateCode: customer.stateCode },
     items,
-    canDiscount: can(req, "invoice.discount", store._id),
+    canDiscount: canChangePrice,
     payments: body.payments || [],
     withoutGst: body.withoutGst === true,
     finance: {
@@ -102,8 +126,8 @@ async function loadSale(req, storeId, body) {
 }
 
 // The checks alone, for the New Sale screen before it confirms
-async function previewSale(req, storeId, body) {
-  const { settings, input } = await loadSale(req, storeId, body);
+async function previewSale(req, storeId, body, options) {
+  const { settings, input } = await loadSale(req, storeId, body, options);
   return checkout({ ...input, invoiceNo: "PREVIEW" }, settings);
 }
 
@@ -148,7 +172,20 @@ async function saveSale(req, ctx, body, idempotencyKey, session) {
     const invoiceId = new mongoose.Types.ObjectId();
     const now = new Date();
 
-    // Stock first: a unit sold by someone a moment ago stops the sale here
+    // Stock first: a unit sold by someone a moment ago stops the sale here.
+    // Every change is a stock movement pointing at this invoice.
+    const saleMove = (line, extra) => ({
+      productId: line.productId,
+      type: "SALE",
+      sourceType: "Invoice",
+      sourceId: invoiceId,
+      qty: line.qty,
+      unit: line.unit,
+      unitCostPaise: line.unitCostPaise === null ? null : Math.round(line.unitCostPaise / (line.unitFactor || 1)),
+      note: invoiceNo,
+      createdBy: userId,
+      ...extra,
+    });
     for (const line of result.invoice.lines) {
       if (line.imei) {
         const sold = await InventoryItem.updateOne(
@@ -158,12 +195,12 @@ async function saveSale(req, ctx, body, idempotencyKey, session) {
         );
         if (sold.modifiedCount === 0) throw new AppError(409, `IMEI ${line.imei} pehle hi bik chuka hai`);
         undo.push(() => InventoryItem.updateOne({ tenantId, imei: line.imei }, { status: "IN_STOCK", soldAt: null, invoiceId: null }));
-        await Product.updateOne({ _id: line.productId }, [{ $set: { stock: { $max: [0, { $subtract: ["$stock", 1] }] } } }], { session });
-        undo.push(() => Product.updateOne({ _id: line.productId }, { $inc: { stock: 1 } }));
+        // The IMEI list is the real count for phones: never below 0 here
+        const moved = await stock.move(tenantId, saleMove(line, { baseQty: -1, guard: "clamp" }), session);
+        undo.push(() => stock.undo(tenantId, moved));
       } else {
-        const taken = await Product.updateOne({ _id: line.productId, userId: tenantId, stock: { $gte: line.qty } }, { $inc: { stock: -line.qty } }, { session });
-        if (taken.modifiedCount === 0) throw new AppError(409, `${line.name}: stock khatam ho gaya`);
-        undo.push(() => Product.updateOne({ _id: line.productId }, { $inc: { stock: line.qty } }));
+        const moved = await stock.move(tenantId, saleMove(line, { baseQty: -line.baseQty }), session);
+        undo.push(() => stock.undo(tenantId, moved));
       }
     }
 
@@ -185,6 +222,9 @@ async function saveSale(req, ctx, body, idempotencyKey, session) {
         address: store.address || tenant.address,
         stateCode: store.stateCode,
         storeName: store.name,
+        phone: store.phone || tenant.phone,
+        // Terms as they were when the bill was made
+        terms: tenant.invoiceTerms || undefined,
       },
       ...result.invoice,
       emiContractId: contractId,
@@ -227,6 +267,12 @@ async function saveSale(req, ctx, body, idempotencyKey, session) {
 
     await Invoice.create([invoiceDoc], { session });
     undo.push(() => Invoice.deleteOne({ tenantId, _id: invoiceId }));
+
+    // "Remember this price for this customer", ticked on a line
+    for (const [index, line] of result.invoice.lines.entries()) {
+      if (!input.items[index]?.remember) continue;
+      await pricing.remember(tenantId, { customerId: customer._id, productId: line.productId, unit: line.unit, pricePaise: line.unitPrice, setBy: userId, source: "bill" }, session);
+    }
     if (payments.length) {
       await Payment.insertMany(payments, { session });
       undo.push(() => Payment.deleteMany({ tenantId, invoiceId }));

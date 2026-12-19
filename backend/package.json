@@ -12,6 +12,9 @@
     "seed:emi": "node seed-emi.js",
     "seed:billing": "node seed-billing.js",
     "seed:images": "node seed-product-images.js",
+    "migrate": "node scripts/migrate.js up",
+    "migrate:status": "node scripts/migrate.js status",
+    "migrate:down": "node scripts/migrate.js down",
     "vector:index:create": "node scripts/create-product-vector-index.js",
     "vector:reindex": "node scripts/reindex-product-embeddings.js",
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
@@ -21,7 +24,8 @@
     "test:jest": "jest",
     "test:jest:watch": "jest --watch",
     "test:jest:coverage": "jest --coverage",
-    "test:jest:ci": "jest --ci --coverage --forceExit"
+    "test:jest:ci": "jest --ci --coverage --forceExit",
+    "eval:bills": "node scripts/eval-purchase-bills.js"
   },
   "keywords": [
     "whatsapp",

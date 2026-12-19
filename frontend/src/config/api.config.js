@@ -119,6 +119,7 @@ export const API_ENDPOINTS = {
     DASHBOARD: "/analytics/dashboard",
     OVERVIEW: "/analytics/overview",
     REPORT: "/analytics/report",
+    BUSINESS: "/analytics/business",
     REVENUE: "/analytics/revenue",
     CUSTOMERS: "/analytics/customers",
     MESSAGES: "/analytics/messages",

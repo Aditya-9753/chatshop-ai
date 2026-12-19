@@ -45,6 +45,19 @@ class CustomerService {
     return await api.get(`${API_ENDPOINTS.CUSTOMERS.GET(id)}/notes`);
   }
 
+  // Prices saved for one customer (paise per unit)
+  async getPrices(id) {
+    return await api.get(`${API_ENDPOINTS.CUSTOMERS.GET(id)}/prices`);
+  }
+
+  async savePrice(id, { productId, unit, price }) {
+    return await api.put(`${API_ENDPOINTS.CUSTOMERS.GET(id)}/prices`, { productId, unit, price });
+  }
+
+  async deletePrice(id, priceId) {
+    return await api.delete(`${API_ENDPOINTS.CUSTOMERS.GET(id)}/prices/${priceId}`);
+  }
+
   async deleteInternalNote(noteId) {
     return await api.delete(`/customers/notes/${noteId}`);
   }

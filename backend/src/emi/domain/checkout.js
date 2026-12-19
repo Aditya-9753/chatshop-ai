@@ -1,4 +1,5 @@
 const { fmt, pct, sum } = require("./money");
+const { qtyProblem, roundQty } = require("../../inventory/units");
 const { splitInclusive, gstOf, isInterState, splitTax } = require("./gst");
 const { buildSchedule } = require("./emi");
 const { computeMdr, PAYMENT_METHODS } = require("./mdr");
@@ -13,7 +14,12 @@ const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days 
  * and GST, card fees, the EMI schedule or NBFC payout, and the journals.
  *
  * input: { invoiceNo, date, store: { stateCode }, customer: { kycStatus, stateCode },
- *          items: [{ productId, name, hsn, gstRatePct, listPrice, price?, qty, imei?, serialized }],
+ *          items: [{ productId, name, hsn, gstRatePct, listPrice, price?, qty, imei?, serialized,
+ *                    unit?, unitFactor?, allowDecimal?, priceSource?, unitCostPaise? }],
+ * listPrice is the price this customer starts at (pricing.service), per `unit`;
+ * price is what the counter typed. qty may be decimal when allowDecimal (kg, litre).
+ * unitCostPaise (purchase cost per unit sold, null if unknown) is kept on the
+ * line and booked as cost of goods sold; it is never printed on the bill.
  *          canDiscount, payments: [{ method, amount, txnRef? }],
  *          finance: { type, principal?, annualRatePct?, tenureMonths?, loanAmount?, partner?, dueDate? },
  *          withoutGst? }
@@ -39,16 +45,19 @@ function checkout(input, settings) {
 
   const seenImeis = new Set();
   const lines = items.map((item, index) => {
-    const qty = Number(item.qty || 1);
+    const qty = Number(item.qty ?? 1);
     const listPrice = item.listPrice;
     const unitPrice = item.price ?? listPrice;
     const label = item.name || `Item ${index + 1}`;
+    const factor = item.unitFactor || 1;
 
-    if (!Number.isInteger(qty) || qty < 1) errors.push(`${label}: quantity galat hai`);
+    const qtyIssue = qtyProblem(qty, { decimal: Boolean(item.allowDecimal) && !item.serialized });
+    if (qtyIssue) errors.push(`${label}: ${qtyIssue}`);
     if (!Number.isInteger(unitPrice) || unitPrice <= 0) errors.push(`${label}: price galat hai`);
-    if (unitPrice > listPrice) errors.push(`${label}: price list price (${fmt(listPrice)}) se zyada nahi ho sakta`);
-    if (unitPrice < listPrice && !input.canDiscount) {
-      errors.push(`${label}: list price (${fmt(listPrice)}) se kam par bechne ke liye Store Admin chahiye`);
+    // Changing the price this customer gets (either way) is the owner's or a
+    // Store Admin's call
+    if (unitPrice !== listPrice && !input.canDiscount) {
+      errors.push(`${label}: price ${fmt(listPrice)} badalne ke liye owner ya Store Admin chahiye`);
     }
     if (item.serialized) {
       if (!item.imei) errors.push(`${label}: IMEI/serial number daalo`);
@@ -57,18 +66,25 @@ function checkout(input, settings) {
       if (item.imei) seenImeis.add(item.imei);
     }
 
-    const gross = (unitPrice || 0) * qty;
+    const gross = Math.round((unitPrice || 0) * qty);
     const gstRatePct = withoutGst ? 0 : item.gstRatePct;
     const tax = splitInclusive(gross, gstRatePct, interState);
+    const unitCostPaise = Number.isInteger(item.unitCostPaise) ? item.unitCostPaise : null;
     return {
       productId: item.productId,
       name: item.name,
       hsn: item.hsn,
       imei: item.imei || null,
       qty,
+      unit: item.unit,
+      unitFactor: factor,
+      baseQty: roundQty(qty * factor),
+      priceSource: item.priceSource,
+      unitCostPaise,
+      costTotal: unitCostPaise === null ? null : Math.round(unitCostPaise * qty),
       listPrice,
       unitPrice,
-      discount: Math.max(0, (listPrice - unitPrice) * qty),
+      discount: Math.max(0, Math.round((listPrice - unitPrice) * qty)),
       gstRatePct,
       gross,
       taxable: tax.taxable,
@@ -182,6 +198,10 @@ function checkout(input, settings) {
       journal("PAYMENT_RECEIVED", [dr(accountForMethod(p.method), p.amount), cr(ACC.CUSTOMER_RECEIVABLE, p.amount)], { method: p.method })
     ),
   ];
+
+  // Cost of what was sold leaves stock (lines whose cost is known)
+  const cogs = sum(lines.map((l) => l.costTotal || 0));
+  if (cogs > 0) journals.push(journal("COGS_POSTED", [dr(ACC.COGS, cogs), cr(ACC.INVENTORY, cogs)]));
 
   if (schedule) {
     journals.push(journal("EMI_BOOKED", [dr(ACC.EMI_PRINCIPAL, schedule.principal), cr(ACC.CUSTOMER_RECEIVABLE, schedule.principal)]));

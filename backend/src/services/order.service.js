@@ -11,11 +11,15 @@ class OrderService {
       paymentStatus,
       customerId,
       search,
+      withoutInvoice,
       page = 1,
       limit = 20,
     } = filters;
 
     const query = { userId };
+    // Bills with no GST invoice behind them (WhatsApp counter bills, orders):
+    // the Sale bills list shows these next to its invoices
+    if (withoutInvoice === "true" || withoutInvoice === true) query.invoiceId = null;
 
     if (status) query.status = status;
     if (paymentStatus) query.paymentStatus = paymentStatus;
@@ -95,7 +99,14 @@ class OrderService {
         throw new Error("Each item needs a name, a price and a quantity above 0");
       }
       const total = Math.round(price * quantity * 100) / 100;
-      return { productId: item.productId || undefined, name: item.name, quantity, price, total };
+      // unit and the profit snapshot (paise) come from server-side callers
+      // (the WhatsApp counter bill); a plain order has neither
+      const snapshot = {
+        ...(typeof item.unit === "string" && item.unit && { unit: item.unit }),
+        ...(Number.isInteger(item.netPaise) && { netPaise: item.netPaise }),
+        ...(Number.isInteger(item.costPaise) && { costPaise: item.costPaise }),
+      };
+      return { productId: item.productId || undefined, name: item.name, quantity, price, total, ...snapshot };
     });
 
     const round = (n) => Math.round(n * 100) / 100;
@@ -114,6 +125,8 @@ class OrderService {
     const total = round(subtotal - discountAmount + taxAmount + shippingAmount);
 
     const order = await Order.create({
+      // A caller that already recorded stock movements against this order
+      ...(orderData._id && { _id: orderData._id }),
       userId,
       customerId,
       orderNumber: orderHelper.generateOrderNumber(),
@@ -163,10 +176,13 @@ class OrderService {
       throw new Error("This order has a GST invoice: cancel it from EMI & billing → Invoices");
     }
 
+    const cancelling = status === "cancelled" && order.status !== "cancelled";
     if (status) order.status = status;
     if (paymentStatus) order.paymentStatus = paymentStatus;
 
     await order.save();
+    // A cancelled counter bill puts back the stock it took
+    if (cancelling) await this.restoreStock(userId, order._id);
     return order.populate("customerId", "name phone email platform");
   }
 
@@ -185,7 +201,31 @@ class OrderService {
       throw new Error("Order not found");
     }
 
+    if (order.status !== "cancelled") await this.restoreStock(userId, order._id);
     return true;
+  }
+
+  // Put back the stock a counter bill took (its SALE movements), once
+  async restoreStock(userId, orderId) {
+    const stock = require("../inventory/stock.service");
+    const { StockMovement } = require("../inventory/stockMovement.model");
+    const source = { tenantId: userId, sourceType: "Order", sourceId: orderId };
+    if (await StockMovement.exists({ ...source, type: "SALE_CANCEL" })) return;
+    const sold = await StockMovement.find({ ...source, type: "SALE" }).lean();
+    for (const m of sold) {
+      await stock.move(userId, {
+        productId: m.productId,
+        baseQty: -m.baseQty,
+        type: "SALE_CANCEL",
+        sourceType: "Order",
+        sourceId: orderId,
+        qty: m.qty,
+        unit: m.unit,
+        unitCostPaise: m.unitCostPaise,
+        note: "Bill cancelled",
+        createdBy: userId,
+      }).catch((error) => console.error(`Stock not put back for order ${orderId}:`, error.message)); // e.g. the item was deleted
+    }
   }
 
   // Get order statistics

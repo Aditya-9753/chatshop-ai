@@ -33,6 +33,12 @@ const orderSchema = new mongoose.Schema(
         quantity: Number,
         price: Number,
         total: Number,
+        unit: String,
+        // Profit snapshot taken when the bill was made (paise): revenue for
+        // the line without GST, and its purchase cost (null = not known).
+        // Old orders have neither; reports then fall back to today's cost
+        netPaise: Number,
+        costPaise: { type: Number, default: null },
       },
     ],
     subtotal: Number,
@@ -68,6 +74,9 @@ const orderSchema = new mongoose.Schema(
       enum: ["cod", "upi", "razorpay", "emi", "other"],
       default: "cod",
     },
+    // Part payments received on an unpaid order (udhaar), in paise. Unset on
+    // older orders = nothing received yet. Fully paid → paymentStatus "paid"
+    amountPaidPaise: Number,
     shippingAddress: {
       name: String,
       phone: String,

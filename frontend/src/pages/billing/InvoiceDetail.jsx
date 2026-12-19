@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, CalendarClock, FileDown, Printer, Wallet } from "lucide-react";
+import { FEATURES } from "../../config/features";
+import { ArrowLeft, Ban, BellRing, CalendarClock, FileDown, Printer, Send, Undo2, Wallet } from "lucide-react";
 import { Alert, Button, Card, CardBody, CardHeader, DetailRow, ErrorState, Input, Modal, PageHeader, PageLoader, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { formatDateTime } from "../../utils/format";
@@ -13,6 +14,8 @@ const B = "/dashboard/billing";
 
 function CancelRequest({ invoice, onDone }) {
   const toast = useToast();
+  // The owner's own cancel goes through at once; staff send it to the owner
+  const { isOwner } = useBilling();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
@@ -21,8 +24,8 @@ function CancelRequest({ invoice, onDone }) {
     setSaving(true);
     setError(null);
     try {
-      await emiApi.post(`/invoices/${invoice._id}/cancel-request`, { reason });
-      toast.success("Cancellation sent for approval");
+      const res = await emiApi.post(`/invoices/${invoice._id}/cancel-request`, { reason });
+      toast.success(res.data?.status === "APPROVED" ? "Bill cancelled" : "Cancellation sent to the owner");
       setOpen(false);
       onDone();
     } catch (e) {
@@ -34,16 +37,16 @@ function CancelRequest({ invoice, onDone }) {
   return (
     <>
       <Button variant="secondary" icon={Ban} onClick={() => setOpen(true)}>
-        Request cancellation
+        {isOwner ? "Cancel bill" : "Request cancellation"}
       </Button>
       <Modal
         open={open}
         onOpenChange={setOpen}
         title={`Cancel ${invoice.invoiceNo}?`}
-        description="A Store Admin approves it. Stock and IMEIs go back, and reversal entries are posted. Not possible once an EMI or the NBFC payout has come in."
+        description={`${isOwner ? "It is cancelled right away." : "The shop owner approves it."} Stock goes back to the shop and the bill's entries are reversed. Not possible once an EMI or NBFC payout has come in.`}
         footer={
           <Button variant="danger" loading={saving} disabled={reason.trim().length < 3} onClick={submit}>
-            Send for approval
+            {isOwner ? "Cancel bill" : "Send for approval"}
           </Button>
         }
       >
@@ -142,6 +145,188 @@ function CollectDue({ invoice, onDone }) {
   );
 }
 
+// The bill as a WhatsApp message from the shopkeeper's own WhatsApp (wa.me
+// opens the customer's chat with it typed; no business number needed)
+const rs = (paise) => `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format((paise || 0) / 100)}`;
+function billMessage(invoice, shopName, owing) {
+  const name = invoice.customer?.name;
+  return [
+    `Namaste${name && !/walk-in/i.test(name) ? ` ${name} ji` : ""} 🙏`,
+    `${shopName ? `${shopName}: ` : ""}Bill ${invoice.invoiceNo} (${invoice.date})`,
+    ...(invoice.lines || []).slice(0, 15).map((l) => `• ${l.name || "Item"} × ${l.qty ?? 1}${l.unit && l.unit !== "pc" ? ` ${l.unit}` : ""}`),
+    `Total: ${rs(invoice.grossTotal)}`,
+    owing ? `Baaki: ${rs(invoice.balanceDue)}${invoice.dueDate ? ` (by ${invoice.dueDate})` : ""}` : "Payment mil gaya ✅",
+    "Dhanyavaad!",
+  ].join("\n");
+}
+function waLink(phone, text) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  const to = digits.length === 10 ? `91${digits}` : digits.length > 10 ? digits : "";
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+}
+function ShareBill({ invoice, shopName, owing }) {
+  return (
+    <Button variant="secondary" icon={Send} onClick={() => window.open(waLink(invoice.customer?.phone, billMessage(invoice, shopName, owing)), "_blank", "noopener")}>
+      {owing ? "Send bill & reminder" : "Send on WhatsApp"}
+    </Button>
+  );
+}
+
+// Some items came back: pick what and how many; the server works out the
+// money (off what is still owed first, the rest refunded)
+const RETURNABLE = ["PAID", "UNPAID", "PARTIALLY_PAID"];
+const left = (l) => Math.round((l.qty - (l.returnedQty || 0)) * 1000) / 1000;
+const canReturn = (invoice) => RETURNABLE.includes(invoice.status) && ["NONE", "CREDIT"].includes(invoice.financeType) && invoice.lines.some((l) => left(l) > 0);
+
+function ReturnItems({ invoice, onDone }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [qty, setQty] = useState({});
+  const [refundMethod, setRefundMethod] = useState("CASH");
+  const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [key, setKey] = useState(newKey());
+  const items = Object.entries(qty)
+    .map(([index, q]) => ({ index: Number(index), qty: Number(q) }))
+    .filter((i) => i.qty > 0);
+  const itemsKey = JSON.stringify(items);
+
+  useEffect(() => {
+    if (!open || !items.length) {
+      setPreview(null);
+      return undefined;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      emiApi
+        .post(`/invoices/${invoice._id}/returns/preview`, { items })
+        .then((res) => live && (setPreview(res.data), setError(null)))
+        .catch((e) => live && (setPreview(null), setError(e)));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, itemsKey]);
+
+  const start = () => {
+    setQty({});
+    setReason("");
+    setRefundMethod("CASH");
+    setPreview(null);
+    setError(null);
+    setKey(newKey()); // one return per dialog, even if Save is pressed twice
+    setOpen(true);
+  };
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await emiApi.post(`/invoices/${invoice._id}/returns`, { items, refundMethod, reason: reason.trim() || undefined, expectedTotal: preview.total }, key);
+      const r = res.data.return;
+      toast.success(`${r.returnNo}: ${inr(r.total)} returned${r.refund ? `. Give back ${inr(r.refund)}` : ""}`);
+      setOpen(false);
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <Button variant="secondary" icon={Undo2} onClick={start}>
+        Return items
+      </Button>
+      <Modal
+        open={open}
+        onOpenChange={setOpen}
+        title={`Return from ${invoice.invoiceNo}`}
+        description="Items come back into stock. The money comes off what the customer still owes on this bill first; the rest is refunded."
+        footer={
+          <Button loading={saving} disabled={!preview || !items.length} onClick={submit}>
+            Save return
+          </Button>
+        }
+      >
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {invoice.lines.map((l, i) => {
+            const max = left(l);
+            if (max <= 0) return null;
+            return (
+              <li key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-fg">{l.name}</span>
+                  <span className="text-caption text-fg-muted">
+                    Sold {l.qty}
+                    {l.unit && l.unit !== "pc" ? ` ${l.unit}` : ""}
+                    {l.returnedQty ? ` · ${l.returnedQty} already back` : ""} · {inr(l.gross)}
+                  </span>
+                </span>
+                {l.imei ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={Number(qty[i]) === 1} onChange={(e) => setQty({ ...qty, [i]: e.target.checked ? 1 : 0 })} />
+                    Back
+                  </label>
+                ) : (
+                  <Input
+                    aria-label={`Quantity of ${l.name} returned`}
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-24"
+                    value={qty[i] ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/[^\d.]/g, "");
+                      setQty({ ...qty, [i]: Number(v) > max ? String(max) : v });
+                    }}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {preview && (
+          <dl className="mt-4 grid grid-cols-2 gap-y-1 text-sm">
+            <dt className="text-fg-muted">Return value</dt>
+            <dd className="text-right font-semibold tabular-nums">{inr(preview.total)}</dd>
+            {preview.dueReduced > 0 && (
+              <>
+                <dt className="text-fg-muted">Off what they owe</dt>
+                <dd className="text-right tabular-nums">{inr(preview.dueReduced)}</dd>
+              </>
+            )}
+            {preview.refund > 0 && (
+              <>
+                <dt className="font-medium text-fg">Give back to customer</dt>
+                <dd className="text-right font-semibold tabular-nums">{inr(preview.refund)}</dd>
+              </>
+            )}
+          </dl>
+        )}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {preview?.refund > 0 && (
+            <Select
+              label="Refund by"
+              value={refundMethod}
+              onChange={(e) => setRefundMethod(e.target.value)}
+              options={[
+                { value: "CASH", label: "Cash" },
+                { value: "UPI", label: "UPI" },
+                { value: "BANK", label: "Bank" },
+              ]}
+            />
+          )}
+          <Input label="Reason (optional)" placeholder="Damaged, wrong size…" value={reason} onChange={(e) => setReason(e.target.value)} className={preview?.refund > 0 ? "" : "sm:col-span-2"} />
+        </div>
+        {error && <ErrorList error={error} className="mt-3" />}
+      </Modal>
+    </>
+  );
+}
+
 function RemindDue({ invoice }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -166,16 +351,20 @@ function RemindDue({ invoice }) {
 function Detail() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const { can } = useBilling();
+  // With Approvals hidden only the owner cancels bills (staff requests would wait unseen)
+  const { can, tenant, isOwner } = useBilling();
+  const toast = useToast();
   const { data, loading, error, reload } = useLoad(() => emiApi.get(`/invoices/${id}`), [id]);
   const printed = useRef(false);
+  // Bills made before terms were saved print the shop's current terms
+  const printBill = (format) => printTaxInvoice({ ...data, terms: tenant?.invoiceTerms, format }) || toast.error("Allow pop-ups to print the bill");
 
   useEffect(() => {
     if (data && params.get("print") === "1" && !printed.current) {
       printed.current = true;
-      printTaxInvoice(data);
+      printTaxInvoice({ ...data, terms: tenant?.invoiceTerms });
     }
-  }, [data, params]);
+  }, [data, params, tenant]);
 
   if (loading && !data) return <PageLoader />;
   if (error) return <ErrorState description={error.message} onRetry={reload} />;
@@ -187,7 +376,7 @@ function Detail() {
   return (
     <>
       <Link to={`${B}/invoices`} className="mb-3 inline-flex items-center gap-1 text-caption text-fg-muted hover:text-fg">
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Invoices
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Sale bills
       </Link>
       <PageHeader
         title={`Invoice ${invoice.invoiceNo}`}
@@ -195,12 +384,16 @@ function Detail() {
         actions={
           <>
             <StateBadge status={invoice.overdue ? "OVERDUE" : invoice.status} label={invoice.overdue ? "Overdue" : undefined} />
-            {owing && can("payment.collect") && <RemindDue invoice={invoice} />}
+            {FEATURES.inbox ? owing && can("payment.collect") && <RemindDue invoice={invoice} /> : <ShareBill invoice={invoice} shopName={tenant?.name} owing={owing} />}
             {owing && can("payment.collect") && <CollectDue invoice={invoice} onDone={reload} />}
-            {can("approval.create") && invoice.status !== "CANCELLED" && !pendingCancel && <CancelRequest invoice={invoice} onDone={reload} />}
+            {can("invoice.return") && canReturn(invoice) && <ReturnItems invoice={invoice} onDone={reload} />}
+            {can("approval.create") && (isOwner || FEATURES.approvals) && invoice.status !== "CANCELLED" && !pendingCancel && <CancelRequest invoice={invoice} onDone={reload} />}
             <InvoicePdfActions invoice={invoice} />
-            <Button icon={Printer} onClick={() => printTaxInvoice(data)}>
-              Print
+            <Button variant="secondary" icon={Printer} onClick={() => printBill("thermal")} title="3-inch counter printer">
+              Print 3-inch
+            </Button>
+            <Button icon={Printer} onClick={() => printBill("a4")}>
+              Print A4
             </Button>
           </>
         }
@@ -242,6 +435,7 @@ function Detail() {
                       <td className="px-5 py-2.5">
                         <span className="block text-fg">{l.name}{l.qty > 1 ? ` × ${l.qty}` : ""}</span>
                         {l.imei && <span className="block font-mono text-xs text-fg-muted">IMEI {l.imei}</span>}
+                        {l.returnedQty > 0 && <span className="block text-xs font-medium text-warning-fg">Returned {l.returnedQty}{l.unit && l.unit !== "pc" ? ` ${l.unit}` : ""}</span>}
                       </td>
                       <td className="px-3 py-2.5 text-fg-muted">{l.hsn || "—"}</td>
                       {!noGst && <td className="px-3 py-2.5 text-right">{inr(l.taxable)}</td>}
@@ -284,9 +478,45 @@ function Detail() {
                 )}
                 <dt className="border-t border-line pt-1 font-semibold">Total</dt>
                 <dd className="border-t border-line pt-1 text-right font-semibold tabular-nums">{inr(invoice.grossTotal)}</dd>
+                {invoice.returnedTotal > 0 && (
+                  <>
+                    <dt className="text-fg-muted">Returned</dt>
+                    <dd className="text-right tabular-nums text-fg-muted">− {inr(invoice.returnedTotal)}</dd>
+                    <dt className="font-semibold">Net sale</dt>
+                    <dd className="text-right font-semibold tabular-nums">{inr(invoice.grossTotal - invoice.returnedTotal)}</dd>
+                  </>
+                )}
               </dl>
             </CardBody>
           </Card>
+
+          {invoice.returns?.length > 0 && (
+            <Card>
+              <CardHeader title="Returns" />
+              <CardBody className="px-0">
+                <ul className="divide-y divide-line">
+                  {invoice.returns.map((r) => (
+                    <li key={r._id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-fg">{r.returnNo}</span>
+                        <span className="block text-caption text-fg-muted">
+                          {r.lines.map((l) => `${l.name} × ${l.qty}`).join(", ")} · {formatDateTime(r.createdAt)}
+                          {r.createdByName ? ` · ${r.createdByName}` : ""}
+                          {r.reason ? ` · ${r.reason}` : ""}
+                        </span>
+                        <span className="block text-caption text-fg-muted">
+                          {r.dueReduced > 0 ? `${inr(r.dueReduced)} off udhaar` : ""}
+                          {r.dueReduced > 0 && r.refund > 0 ? " · " : ""}
+                          {r.refund > 0 ? `${inr(r.refund)} refunded (${METHOD_LABELS[r.refundMethod] || r.refundMethod})` : ""}
+                        </span>
+                      </span>
+                      <Money value={r.total} className="w-28 text-right font-medium" />
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Payments" />

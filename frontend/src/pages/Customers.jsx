@@ -4,6 +4,8 @@ import { Ban, Eye, MessageSquare, Pencil, Trash2, UserPlus, Users } from "lucide
 import customerService from "../services/customer.service";
 import { useToast } from "../components/Toast";
 import { Avatar, Badge, Button, ChannelBadge, DataTable, PageHeader } from "../components/ui";
+import PartiesTabs from "../features/customers/PartiesTabs";
+import { FEATURES } from "../config/features";
 import CustomerDrawer from "../features/customers/CustomerDrawer";
 import CustomerFormModal from "../features/customers/CustomerFormModal";
 import { PRESET_TAGS } from "../features/inbox/CustomerPanel";
@@ -125,7 +127,8 @@ const Customers = () => {
         </span>
       ),
     },
-    { key: "platform", header: "Channel", sortable: true, hideBelow: "sm", cell: (c) => <ChannelBadge platform={c.platform} /> },
+    // Channels and chats only matter with the inbox on
+    FEATURES.inbox && { key: "platform", header: "Channel", sortable: true, hideBelow: "sm", cell: (c) => <ChannelBadge platform={c.platform} /> },
     {
       key: "tags",
       header: "Tags",
@@ -141,30 +144,40 @@ const Customers = () => {
     },
     { key: "totalOrders", header: "Orders", align: "right", sortable: true, hideBelow: "md", cell: (c) => c.totalOrders || 0 },
     { key: "totalSpent", header: "Total spent", align: "right", sortable: true, cell: (c) => formatCurrency(c.totalSpent) },
-    {
-      key: "lastMessageDate",
-      header: "Last message",
-      sortable: true,
-      hideBelow: "md",
-      sortValue: (c) => (c.lastMessageDate ? new Date(c.lastMessageDate) : null),
-      cell: (c) => <span className="text-fg-muted">{c.lastMessageDate ? formatRelative(c.lastMessageDate) : "—"}</span>,
-    },
+    FEATURES.inbox
+      ? {
+          key: "lastMessageDate",
+          header: "Last message",
+          sortable: true,
+          hideBelow: "md",
+          sortValue: (c) => (c.lastMessageDate ? new Date(c.lastMessageDate) : null),
+          cell: (c) => <span className="text-fg-muted">{c.lastMessageDate ? formatRelative(c.lastMessageDate) : "—"}</span>,
+        }
+      : {
+          key: "createdAt",
+          header: "Added",
+          sortable: true,
+          hideBelow: "md",
+          sortValue: (c) => (c.createdAt ? new Date(c.createdAt) : null),
+          cell: (c) => <span className="text-fg-muted">{c.createdAt ? formatRelative(c.createdAt) : "—"}</span>,
+        },
   ];
 
   return (
     <div>
       <PageHeader
-        title="Customers"
-        description="Everyone who has messaged or bought from you, across every channel."
+        title="Parties"
+        description="Customers you sell to. Switch to Suppliers for the people you buy from. Customers added on WhatsApp show up here too."
         actions={
           <Button icon={UserPlus} onClick={() => setParam("new", "1")}>
             Add customer
           </Button>
         }
       />
+      <PartiesTabs value="customers" />
 
       <DataTable
-        columns={columns}
+        columns={columns.filter(Boolean)}
         rows={visible}
         loading={state.loading}
         error={state.error}
@@ -172,16 +185,18 @@ const Customers = () => {
         searchable
         searchPlaceholder="Search name, phone or email"
         searchText={(c) => `${c.name} ${c.phone || ""} ${c.email || ""}`}
-        defaultSort={{ key: "lastMessageDate", dir: "desc" }}
+        defaultSort={{ key: FEATURES.inbox ? "lastMessageDate" : "createdAt", dir: "desc" }}
         toolbar={
           <>
-            <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Filter by channel" className={filterClass}>
-              {CHANNELS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            {FEATURES.inbox && (
+              <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Filter by channel" className={filterClass}>
+                {CHANNELS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className={filterClass}>
               <option value="">All statuses</option>
               <option value="active">Active</option>
@@ -211,13 +226,19 @@ const Customers = () => {
           title: channel || tag || status ? "No customers match these filters" : "No customers yet",
           description:
             channel || tag || status
-              ? "Try a different channel, tag or status."
-              : "Customers appear here automatically when they message you. You can also add them by hand.",
-          action: !channel && !tag && !status && (
+              ? FEATURES.inbox ? "Try a different channel, tag or status." : "Try a different tag or status."
+              : FEATURES.inbox
+                ? "Customers appear here automatically when they message you. You can also add them by hand."
+                : "Add customers here, or on WhatsApp: a bill for a new name saves the customer too.",
+          action: !channel && !tag && !status && (FEATURES.inbox ? (
             <Button as={Link} to="/dashboard/settings?tab=channels" size="sm" variant="secondary" icon={MessageSquare}>
               Connect a channel
             </Button>
-          ),
+          ) : (
+            <Button size="sm" variant="secondary" icon={UserPlus} onClick={() => setParam("new", "1")}>
+              Add customer
+            </Button>
+          )),
         }}
       />
 

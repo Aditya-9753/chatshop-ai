@@ -51,7 +51,7 @@ class CustomerService {
 
   // Create new customer
   async createCustomer(userId, customerData) {
-    const { name, phone, email, platform, platformId, tags, notes } =
+    const { name, phone, email, platform, platformId, tags, notes, priceType } =
       customerData;
 
     // Check if customer already exists
@@ -72,6 +72,7 @@ class CustomerService {
       email,
       platform,
       platformId,
+      ...(priceType && { priceType }),
       tags,
       notes,
     });
@@ -90,7 +91,7 @@ class CustomerService {
       throw new Error("Customer not found");
     }
 
-    const { name, email, phone, tags, notes, leadStatus } = updateData;
+    const { name, email, phone, tags, notes, leadStatus, priceType } = updateData;
 
     if (name) customer.name = name;
     if (email !== undefined) customer.email = email;
@@ -98,6 +99,7 @@ class CustomerService {
     if (tags) customer.tags = tags;
     if (notes) customer.notes = notes;
     if (leadStatus !== undefined) customer.leadStatus = leadStatus; // validated by the schema enum
+    if (priceType !== undefined) customer.priceType = priceType; // retail | wholesale, schema enum
 
     await customer.save();
     return customer;

@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { FEATURES } from "../../config/features";
 import { AlertTriangle, ArrowRight, CalendarClock, CheckSquare, IndianRupee, Plus, Receipt, Wallet } from "lucide-react";
 import { Button, Card, CardBody, CardHeader, ErrorState, PageHeader, Skeleton, StatCard } from "../../components/ui";
 import { ChartCard } from "../../components/charts/Charts";
@@ -36,7 +37,7 @@ function Overview() {
     ? [
         d.overdue.count > 0 && { icon: AlertTriangle, tone: "bg-danger-soft text-danger-fg", title: `${d.overdue.count} overdue installment${d.overdue.count === 1 ? "" : "s"}`, detail: `${inr(d.overdue.amount)} to collect`, to: `${B}/emi?view=overdue` },
         d.dues?.overdueCount > 0 && { icon: AlertTriangle, tone: "bg-danger-soft text-danger-fg", title: `${d.dues.overdueCount} pay-later invoice${d.dues.overdueCount === 1 ? "" : "s"} overdue`, detail: `${inr(d.dues.overdueAmount)} to collect`, to: `${B}/invoices?view=OVERDUE` },
-        d.pendingApprovals > 0 && { icon: CheckSquare, tone: "bg-warning-soft text-warning-fg", title: `${d.pendingApprovals} approval${d.pendingApprovals === 1 ? "" : "s"} waiting`, detail: "High EMI, waivers, foreclosures, cancellations", to: `${B}/approvals` },
+        FEATURES.approvals && d.pendingApprovals > 0 && { icon: CheckSquare, tone: "bg-warning-soft text-warning-fg", title: `${d.pendingApprovals} approval${d.pendingApprovals === 1 ? "" : "s"} waiting`, detail: "High EMI, waivers, foreclosures, cancellations", to: `${B}/approvals` },
       ].filter(Boolean)
     : [];
 

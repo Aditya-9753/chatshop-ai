@@ -45,7 +45,7 @@ async function updateStore(req, storeId, body) {
 // Shop details printed on invoices (owner only)
 async function updateTenant(req, body) {
   const tenant = await Tenant.findById(req.emi.tenantId);
-  const fields = ["name", "legalName", "gstin", "stateCode", "address", "phone"];
+  const fields = ["name", "legalName", "gstin", "stateCode", "address", "phone", "invoiceTerms"];
   const before = pick(tenant, fields);
   Object.assign(tenant, pick(body, fields));
   await tenant.save();
