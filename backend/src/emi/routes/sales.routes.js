@@ -325,8 +325,6 @@ r.get(
     ok(res, {
       emi: conf.emi,
       credit: conf.credit,
-      cashLimitPerTxn: conf.cashLimitPerTxn,
-      kycRequiredAbove: conf.kycRequiredAbove,
       mdrPct: conf.mdrPct,
       gst: conf.gst,
       canDiscount: can(req, "invoice.discount", req.store._id),

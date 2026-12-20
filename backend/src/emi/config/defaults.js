@@ -6,8 +6,6 @@ const DEFAULT_SETTINGS = {
     interestMode: "TAXABLE_INCLUSIVE", // TAXABLE_INCLUSIVE | TAXABLE_EXCLUSIVE | EXEMPT
     interestTiming: "PER_INSTALLMENT", // PER_INSTALLMENT | UPFRONT
   },
-  cashLimitPerTxn: 20000000, // cash must stay below ₹2,00,000 per sale (Income Tax 269ST)
-  kycRequiredAbove: 20000000, // ₹2,00,000
   emi: {
     minRatePct: 0,
     maxRatePct: 24,
@@ -66,8 +64,6 @@ const between = (v, lo, hi) => typeof v === "number" && v >= lo && v <= hi;
 const LIMITS = {
   "gst.interestMode": (v) => (["TAXABLE_INCLUSIVE", "TAXABLE_EXCLUSIVE", "EXEMPT"].includes(v) ? null : "GST mode galat hai"),
   "gst.interestTiming": (v) => (["PER_INSTALLMENT", "UPFRONT"].includes(v) ? null : "GST timing galat hai"),
-  cashLimitPerTxn: (v) => (isInt(v) && v > 0 ? null : "Cash limit paise me positive hona chahiye"),
-  kycRequiredAbove: (v) => (isInt(v) && v >= 0 ? null : "KYC limit galat hai"),
   "emi.minRatePct": (v) => (between(v, 0, 60) ? null : "Min rate 0–60% ke beech"),
   "emi.maxRatePct": (v, platform, next) => (between(v, next.emi.minRatePct, 60) ? null : "Max rate, min rate se kam nahi ho sakta (60% tak)"),
   "emi.defaultRatePct": (v, platform) =>

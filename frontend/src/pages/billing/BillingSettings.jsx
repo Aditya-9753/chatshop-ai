@@ -252,7 +252,7 @@ function RulesTab() {
       </div>
 {FEATURES.emi && (
       <Alert tone="info">
-        Set by the platform (Super Admin): rate {p.emi.minRatePct}%–{p.emi.maxRatePct}%, tenures {p.emi.allowedTenures.join(", ")} months, EMI up to {inr(p.emi.maxPrincipal, { whole: true })}, cash below {inr(p.cashLimitPerTxn, { whole: true })} per sale, KYC above {inr(p.kycRequiredAbove, { whole: true })}, foreclosure charge {p.emi.foreclosureChargePct}%, interest GST {p.gst.interestMode.replace(/_/g, " ").toLowerCase()}.
+        Set by the platform (Super Admin): rate {p.emi.minRatePct}%–{p.emi.maxRatePct}%, tenures {p.emi.allowedTenures.join(", ")} months, EMI up to {inr(p.emi.maxPrincipal, { whole: true })}, foreclosure charge {p.emi.foreclosureChargePct}%, interest GST {p.gst.interestMode.replace(/_/g, " ").toLowerCase()}.
       </Alert>
 )}
 

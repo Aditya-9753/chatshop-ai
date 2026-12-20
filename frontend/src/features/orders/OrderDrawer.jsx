@@ -10,7 +10,7 @@ import { printInvoice } from "./invoice";
 import { printCustomInvoice } from "./customInvoice";
 
 // With the inbox off an order is just a bill (a WhatsApp counter bill or an
-// older order): no delivery steps, chat or custom invoice
+// older order): no delivery steps or chat. Custom invoice stays available.
 const SIMPLE = !FEATURES.inbox;
 
 export const ORDER_STEPS = ["pending", "confirmed", "processing", "shipped", "delivered"];
@@ -87,6 +87,13 @@ export default function OrderDrawer({ order, open, onOpenChange, onUpdate, onDel
               )}
               <Button variant="secondary" icon={Printer} onClick={() => printInvoice(order, user) || toast.error("Allow pop-ups to print the bill")}>
                 Print bill
+              </Button>
+              <Button
+                variant="ghost"
+                icon={Paintbrush}
+                onClick={() => printCustomInvoice(order, user) || toast.error("Allow pop-ups to print the custom invoice")}
+              >
+                Custom invoice
               </Button>
             </>
           ) : (

@@ -12,7 +12,7 @@ const { CustomerPayment } = require("./models");
 //
 // A payment settles the oldest dues first. Each order is updated with a
 // guarded write (only if nobody paid it meanwhile); an invoice is settled
-// through EMI's own collectDue (receipt, books, 269ST cash limit). WhatsApp
+// through EMI's own collectDue (receipt and books). WhatsApp
 // and the dashboard both come through recordPayment().
 
 const OPEN_INVOICE = ["UNPAID", "PARTIALLY_PAID"];

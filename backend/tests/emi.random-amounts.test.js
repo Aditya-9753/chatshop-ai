@@ -35,7 +35,6 @@ test("2,000 random sales stay exact and close the ledger", () => {
     settings.emi.maxRatePct = 36;
     settings.emi.allowedTenures = Array.from({ length: 36 }, (_, i) => i + 1);
     settings.emi.maxPrincipal = Number.MAX_SAFE_INTEGER;
-    settings.cashLimitPerTxn = Number.MAX_SAFE_INTEGER;
 
     const items = Array.from({ length: int(1, 3) }, (_, i) => ({
       productId: `p${i}`,

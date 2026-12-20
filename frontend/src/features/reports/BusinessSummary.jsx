@@ -29,6 +29,9 @@ export default function BusinessSummary({ data, loading }) {
   const d = data;
   const p = d?.profit;
   const profitKnown = p && p.grossProfit !== null;
+  const grossLoss = profitKnown && p.grossProfit < 0;
+  const netValue = d?.netProfit;
+  const netLoss = profitKnown && netValue !== null && netValue < 0;
   const profitNote = !p
     ? null
     : !profitKnown
@@ -51,7 +54,7 @@ export default function BusinessSummary({ data, loading }) {
           deltaNote={d ? `${formatNumber(d.sales.bills)} bills · received ${money(d.sales.received)}, udhaar ${money(d.sales.onUdhaar)}` : undefined}
         />
         <StatCard
-          label={showNet ? "Net profit" : "Gross profit"}
+          label={showNet ? (netLoss ? "Net loss" : "Net profit") : (grossLoss ? "Gross loss" : "Gross profit")}
           icon={PiggyBank}
           loading={loading}
           value={showNet ? money(d.netProfit) : profitKnown ? money(p.grossProfit) : "—"}
@@ -76,7 +79,7 @@ export default function BusinessSummary({ data, loading }) {
       {d && (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card>
-            <CardHeader title="Most profitable items" description="Profit in this period (sale value without GST − cost)" />
+            <CardHeader title="Item profit / loss" description="Profit or loss in this period (sale value without GST − cost)" />
             <CardBody>
               <MiniList
                 rows={p.topItems}

@@ -9,6 +9,7 @@ const {
   getOverview,
   getReport,
   getBusiness,
+  downloadReport,
 } = require("../controllers/analytics.controller");
 
 // @route   GET /api/analytics/overview
@@ -25,6 +26,10 @@ router.get("/report", protect, checkSubscription, getReport);
 // @desc    Sales (cash + udhaar), gross profit, udhaar, supplier dues, stock value
 // @access  Private
 router.get("/business", protect, checkSubscription, getBusiness);
+
+// @route   GET /api/analytics/export
+// @desc    Download a complete Excel workbook for the date range
+router.get("/export", protect, checkSubscription, downloadReport);
 
 // @route   GET /api/analytics/dashboard
 // @desc    Get dashboard statistics

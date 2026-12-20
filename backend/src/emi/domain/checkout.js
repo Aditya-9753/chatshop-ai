@@ -112,10 +112,6 @@ function checkout(input, settings) {
     return { method: p.method, amount: p.amount, txnRef: p.txnRef || null, mdr: computeMdr(p.method, p.amount || 0, settings.mdrPct) };
   });
   const paid = sum(payments.map((p) => p.amount));
-  const cash = sum(payments.filter((p) => p.method === "CASH").map((p) => p.amount));
-  if (cash >= settings.cashLimitPerTxn) {
-    errors.push(`Ek sale me cash ${fmt(settings.cashLimitPerTxn)} se kam hi le sakte hain (Income Tax 269ST)`);
-  }
 
   // ---- Finance ----
   let financed = 0;
@@ -174,14 +170,11 @@ function checkout(input, settings) {
     else if (dueDate > addDays(input.date, credit.maxDueDays ?? 90)) errors.push(`Due date ${credit.maxDueDays} din ke andar honi chahiye`);
   }
 
-  // EMI and NBFC need KYC; a pay-later balance only above the usual sale limit
+  // EMI and NBFC need KYC. Ordinary cash, UPI or pay-later sales do not
+  // require PAN/KYC just because the invoice amount is high.
   const financeKyc = financed > 0 && finance.type !== "CREDIT";
-  if ((financeKyc || grossTotal > settings.kycRequiredAbove) && input.customer?.kycStatus !== "VERIFIED") {
-    errors.push(
-      financeKyc
-        ? "EMI/finance ke liye customer ka KYC verified hona chahiye"
-        : `${fmt(settings.kycRequiredAbove)} se upar ki sale ke liye customer ka KYC verified hona chahiye`
-    );
+  if (financeKyc && input.customer?.kycStatus !== "VERIFIED") {
+    errors.push("EMI/finance ke liye customer ka KYC verified hona chahiye");
   }
   if (items.length && paid + financed !== grossTotal) {
     errors.push(`Payment + finance (${fmt(paid + financed)}) invoice total (${fmt(grossTotal)}) ke barabar nahi hai`);

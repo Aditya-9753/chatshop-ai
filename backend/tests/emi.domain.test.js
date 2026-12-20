@@ -122,15 +122,18 @@ test("Case C: NBFC subvention and payout", () => {
   assertClosed(runToEnd(r));
 });
 
-test("Checks reject cash ≥ ₹2L, missing KYC, total mismatch, bad tenure and rate", () => {
+test("Checks allow high cash, missing EMI KYC, total mismatch, bad tenure and rate", () => {
   const s = settingsWith();
   const reject = (input, pattern) => {
     const r = checkout(input, s);
     assert.equal(r.ok, false);
     assert.ok(r.errors.some((e) => pattern.test(e)), `expected ${pattern} in ${JSON.stringify(r.errors)}`);
   };
-  reject(sale({ items: [phone(L(200000))], payments: [{ method: "CASH", amount: L(200000) }] }), /cash/i);
-  reject(sale({ customer: { kycStatus: "PENDING" }, payments: [{ method: "UPI", amount: L(1000000) }] }), /KYC/);
+  const highCash = sale({ items: [phone(L(200000))], payments: [{ method: "CASH", amount: L(200000) }] });
+  assert.equal(checkout(highCash, s).ok, true, "cash sale should have no upper limit");
+  const highCashless = sale({ items: [phone(L(1000000))], payments: [{ method: "UPI", amount: L(1000000) }], customer: { kycStatus: "PENDING" } });
+  assert.equal(checkout(highCashless, s).ok, true, "high-value regular sale should not require PAN");
+  reject(sale({ customer: { kycStatus: "PENDING" }, finance: { type: "SHOP_EMI", principal: L(900000), tenureMonths: 12 }, payments: [{ method: "UPI", amount: L(100000) }] }), /KYC/);
   reject(sale({ payments: [{ method: "UPI", amount: L(900000) }] }), /barabar nahi/);
   reject(sale({ finance: { type: "SHOP_EMI", principal: L(1000000), tenureMonths: 5 } }), /Tenure 5/);
   reject(sale({ finance: { type: "SHOP_EMI", principal: L(1000000), tenureMonths: 12, annualRatePct: 30 } }), /rate/);

@@ -132,8 +132,6 @@ function PlatformRules() {
     setForm({
       interestMode: e.gst.interestMode,
       interestTiming: e.gst.interestTiming,
-      cashLimit: String(fromPaise(e.cashLimitPerTxn)),
-      kycAbove: String(fromPaise(e.kycRequiredAbove)),
       minRate: String(e.emi.minRatePct),
       maxRate: String(e.emi.maxRatePct),
       defaultRate: String(e.emi.defaultRatePct),
@@ -154,8 +152,6 @@ function PlatformRules() {
     try {
       await emiApi.put(S("/settings"), {
         gst: { interestMode: form.interestMode, interestTiming: form.interestTiming },
-        cashLimitPerTxn: toPaise(form.cashLimit),
-        kycRequiredAbove: toPaise(form.kycAbove),
         emi: {
           minRatePct: Number(form.minRate),
           maxRatePct: Number(form.maxRate),
@@ -189,13 +185,6 @@ function PlatformRules() {
           <CardBody className="grid gap-3 sm:grid-cols-2">
             <Select label="Mode" value={form.interestMode} onChange={set("interestMode")} options={[{ value: "TAXABLE_INCLUSIVE", label: "Included in interest" }, { value: "TAXABLE_EXCLUSIVE", label: "Added on top" }, { value: "EXEMPT", label: "Exempt" }]} />
             <Select label="When booked" value={form.interestTiming} onChange={set("interestTiming")} options={[{ value: "PER_INSTALLMENT", label: "With each EMI" }, { value: "UPFRONT", label: "All at the sale" }]} />
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title="Compliance limits" />
-          <CardBody className="grid gap-3 sm:grid-cols-2">
-            <Input label="Cash per sale below (₹)" value={form.cashLimit} onChange={set("cashLimit")} hint="Income Tax 269ST: ₹2,00,000" />
-            <Input label="KYC needed above (₹)" value={form.kycAbove} onChange={set("kycAbove")} />
           </CardBody>
         </Card>
         <Card className="lg:col-span-2">

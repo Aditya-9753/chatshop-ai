@@ -56,6 +56,13 @@ export default function Overview() {
       toast.error(e.message || "Couldn't export");
     }
   };
+  const downloadExcel = async (kind) => {
+    try {
+      await platformAdminApi.exportExcel(kind, range);
+    } catch (e) {
+      toast.error(e.message || "Couldn't export Excel");
+    }
+  };
 
   if (error) return <ErrorState title="Couldn't load revenue" description={error} onRetry={reload} />;
   const d = data;
@@ -70,6 +77,9 @@ export default function Overview() {
           </>
         )}
         <div className="ml-auto flex gap-2">
+          <Button variant="secondary" size="sm" icon={Download} onClick={() => downloadExcel("all")}>
+            Export Excel
+          </Button>
           <Button variant="secondary" size="sm" icon={Download} onClick={() => download("invoices")}>
             Invoices CSV
           </Button>

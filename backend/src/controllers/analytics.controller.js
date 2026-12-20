@@ -95,3 +95,30 @@ exports.getBusiness = async (req, res) => {
     return ResponseHandler.badRequest(res, "Couldn't load the business summary");
   }
 };
+
+// Download the complete, print-ready business report Excel workbook.
+exports.downloadReport = async (req, res) => {
+  try {
+    const { start, end, tz } = req.query;
+    const reportTz = tz || "Asia/Kolkata";
+    const report = await reportService.report(req.user._id, { start, end, tz: reportTz });
+    const rangeStart = new Date(report.range.start);
+    const rangeEnd = new Date(report.range.end);
+    const businessService = require("../services/business.service");
+    const { loadExportData, dateKeyInTz } = require("../services/reportExportData.service");
+    const [business, details] = await Promise.all([
+      businessService.summary(req.user._id, { start: rangeStart, end: rangeEnd }),
+      loadExportData(req.user._id, { start: rangeStart, end: rangeEnd, tz: report.range.timeZone }),
+    ]);
+    const excelService = require("../services/reportExcel.service");
+    const workbook = await excelService.buildReportWorkbook({ report, business, start: rangeStart, end: rangeEnd, details });
+    const fromLabel = dateKeyInTz(rangeStart, report.range.timeZone);
+    const toLabel = dateKeyInTz(new Date(rangeEnd.getTime() - 1), report.range.timeZone);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="business-report-${fromLabel}-to-${toLabel}.xlsx"`);
+    return res.send(workbook);
+  } catch (error) {
+    console.error("Download Excel report error:", error);
+    return ResponseHandler.badRequest(res, error.message || "Couldn't create Excel report");
+  }
+};

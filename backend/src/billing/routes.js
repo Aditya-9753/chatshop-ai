@@ -253,6 +253,16 @@ admin.get(
     res.send(csv);
   })
 );
+admin.get(
+  "/revenue/export-xlsx/:kind",
+  ah(async (req, res) => {
+    const workbook = await revenue.exportWorkbook(req.params.kind, req.query);
+    await audit(req, "billing.export_xlsx", { target: req.params.kind, details: `${req.query.from || ""}..${req.query.to || ""}` });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="platform-${req.params.kind}-${req.query.from || ""}-${req.query.to || ""}.xlsx"`);
+    res.send(workbook);
+  })
+);
 admin.post(
   "/revenue/expiry/run",
   ah(async (req, res) => {

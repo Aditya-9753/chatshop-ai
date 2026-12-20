@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FEATURES } from "../../config/features";
-import { ArrowLeft, ArrowRight, BadgeCheck, CheckCircle2, FileText, Minus, Plus, Printer, Search, Smartphone, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Minus, Plus, Printer, Search, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import {
   Alert,
   Avatar,
@@ -17,7 +17,6 @@ import {
   PageHeader,
   Select,
   Skeleton,
-  Switch,
   Tabs,
   cn,
 } from "../../components/ui";
@@ -69,9 +68,6 @@ function CustomerStep({ customer, setCustomer }) {
   const [form, setForm] = useState({ name: "", phone: "", pan: "", stateCode: "", address: "" });
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [pan, setPan] = useState("");
-  const [verifying, setVerifying] = useState(false);
-
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) {
@@ -115,23 +111,6 @@ function CustomerStep({ customer, setCustomer }) {
     }
   };
 
-  const verifyKyc = async () => {
-    setVerifying(true);
-    try {
-      const res = await emiApi.patch(`/customers/${customer._id}/kyc`, {
-        kycStatus: "VERIFIED",
-        pan: pan.toUpperCase(),
-        docs: [{ type: "PAN", number: pan.toUpperCase() }],
-      });
-      setCustomer(res.data);
-      toast.success("KYC verified");
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setVerifying(false);
-    }
-  };
-
   if (customer) {
     return (
       <Card>
@@ -152,19 +131,6 @@ function CustomerStep({ customer, setCustomer }) {
               Change
             </Button>
           </div>
-          {customer.kycStatus !== "VERIFIED" && (
-            <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3">
-              <p className="text-caption text-fg-muted">{FEATURES.emi ? "EMI and sales" : "Sales"} above ₹2,00,000 need a verified KYC.</p>
-              {can("customer.kyc") && (
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
-                  <Input label="PAN" placeholder="ABCDE1234F" value={pan} onChange={(e) => setPan(e.target.value.toUpperCase())} maxLength={10} className="sm:w-48" />
-                  <Button variant="secondary" icon={BadgeCheck} loading={verifying} disabled={!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)} onClick={verifyKyc}>
-                    Mark KYC verified
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
         </CardBody>
       </Card>
     );
@@ -525,9 +491,6 @@ function PaymentStep({ total, rules, finance, setFinance, payments, setPayments,
                 Add payment
               </Button>
             </div>
-            {rules && payments.some((p) => p.method === "CASH") && (
-              <p className="text-xs text-fg-muted">Cash must stay below {inr(rules.cashLimitPerTxn, { whole: true })} per sale (Income Tax 269ST).</p>
-            )}
           </div>
         </CardBody>
       </Card>
@@ -631,12 +594,27 @@ function NoGstSwitch({ withoutGst, setWithoutGst }) {
   return (
     <Card className="mb-4">
       <CardBody>
-        <Switch
-          checked={withoutGst}
-          onCheckedChange={setWithoutGst}
-          label="Bill without GST"
-          description="No GST is charged or shown: the full amount is the sale value. It is saved in Invoices as a bill without GST and kept out of the GST summary."
-        />
+        <p className="mb-2 text-sm font-medium text-fg">Bill type</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            aria-pressed={!withoutGst}
+            onClick={() => setWithoutGst(false)}
+            className={cn("rounded-lg border p-3 text-left transition-colors", !withoutGst ? "border-accent bg-accent/5 ring-1 ring-accent/20" : "border-line hover:border-line-strong")}
+          >
+            <span className="block text-sm font-medium text-fg">With GST</span>
+            <span className="mt-1 block text-caption text-fg-muted">CGST/SGST or IGST is split and shown on the bill.</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={withoutGst}
+            onClick={() => setWithoutGst(true)}
+            className={cn("rounded-lg border p-3 text-left transition-colors", withoutGst ? "border-accent bg-accent/5 ring-1 ring-accent/20" : "border-line hover:border-line-strong")}
+          >
+            <span className="block text-sm font-medium text-fg">Without GST</span>
+            <span className="mt-1 block text-caption text-fg-muted">No tax is charged or shown; the full amount is the sale value.</span>
+          </button>
+        </div>
       </CardBody>
     </Card>
   );

@@ -4,6 +4,7 @@ const { listPlans } = require("./plans");
 const { getBillingSettings } = require("./settings");
 const subscriptions = require("./subscriptions");
 const { BillingError, DAY_MS, istDate, istDayStart, monthlyValue } = require("./domain");
+const XLSX = require("xlsx");
 
 // Every figure here comes from platform invoices, payments and refunds only:
 // a shop's own sales to its customers are never Converzi revenue.
@@ -293,4 +294,95 @@ async function exportCsv(kind, query = {}) {
   return [...meta, header.map(csvCell).join(","), ...rows.map((row) => row.map(csvCell).join(","))].join("\n");
 }
 
-module.exports = { range, recurring, overview, listInvoices, invoiceDetail, transactions, reconciliation, merchantBilling, exportCsv, TIMEZONE };
+async function exportWorkbook(kind, query = {}) {
+  const r = range(query);
+  const workbook = XLSX.utils.book_new();
+  workbook.Props = {
+    Title: "Converzi Super Admin Report",
+    Subject: "Platform revenue and billing report",
+    Author: "Converzi",
+    Company: "Converzi",
+    Category: "Super Admin Report",
+  };
+  const addSheet = (name, rows, widths) => {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet["!cols"] = widths.map((wch) => ({ wch }));
+    sheet["!rows"] = rows.map((_, index) => index === 0 ? { hpt: 24 } : undefined);
+    if (rows.length > 0 && rows[0].length === 1) {
+      sheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(0, widths.length - 1) } }];
+    }
+    if (rows.length > 1) sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ r: 0, c: 0 }, { r: rows.length - 1, c: rows[0].length - 1 }) };
+    sheet["!freeze"] = { xSplit: 0, ySplit: 1, topLeftCell: "A2", activePane: "bottomLeft", state: "frozen" };
+    sheet["!margins"] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
+    sheet["!pageSetup"] = { orientation: widths.length <= 3 ? "portrait" : "landscape", fitToWidth: 1, fitToHeight: 1, paperSize: 9 };
+    sheet["!printHeaderFooter"] = { header: "&L&BConverzi Super Admin&R&D", footer: "&CPage &P of &N" };
+    sheet["!printArea"] = XLSX.utils.encode_range({ r: 0, c: 0 }, { r: rows.length - 1, c: rows[0].length - 1 });
+    XLSX.utils.book_append_sheet(workbook, sheet, name.slice(0, 31));
+  };
+
+  if (kind === "summary" || kind === "all") {
+    const data = await overview(query);
+    addSheet("Platform Summary", [
+      ["Converzi Super Admin Report"],
+      ["From", r.from],
+      ["To", r.to],
+      [],
+      ["Metric", "Amount (INR)", "Count"],
+      ["Gross billed", rupees(data.grossBilledPaise), data.invoicesIssued],
+      ["Credit notes", rupees(data.creditNotesPaise), ""],
+      ["Net billed", rupees(data.netBilledPaise), ""],
+      ["Collected", rupees(data.collectedPaise), data.paymentsCaptured],
+      ["Refunds", rupees(data.refundsPaise), ""],
+      ["Net collections", rupees(data.netCollectionsPaise), ""],
+      ["Outstanding", rupees(data.outstandingPaise), data.outstandingInvoices],
+      ["Overdue", rupees(data.overduePaise), data.overdueInvoices],
+      ["MRR", rupees(data.mrrPaise), ""],
+      ["ARR", rupees(data.arrPaise), ""],
+      ["Paying shops", rupees(data.arpuPaise), data.payingShops],
+      ["Trials", "", data.trials],
+      ["Churned shops", "", data.churnedShops],
+      ["Churn %", data.churnPct, ""],
+      [],
+      ["Plan", "Shops", "MRR (INR)"],
+      ...data.byPlan.map((p) => [p.name, p.shops, rupees(p.mrrPaise)]),
+    ], [28, 18, 14]);
+    addSheet("Collections Chart", [
+      ["Date", "Collected (INR)", "Collections"],
+      ...data.collectionsByDay.map((d) => [d.date, rupees(d.amountPaise), d.count]),
+    ], [16, 20, 14]);
+  }
+
+  if (kind === "invoices" || kind === "all") {
+    const docs = await PlatformInvoice.find({ invoiceDate: { $gte: r.from, $lte: r.to } }).sort({ invoiceDate: 1, invoiceNo: 1 }).lean();
+    const originals = new Map((await PlatformInvoice.find({ _id: { $in: docs.map((d) => d.originalInvoiceId).filter(Boolean) } }).select("invoiceNo").lean()).map((d) => [String(d._id), d.invoiceNo]));
+    addSheet("Invoices", [
+      ["Document", "Number", "Date", "Shop", "GSTIN", "Taxable (INR)", "CGST", "SGST", "IGST", "Total", "Paid", "Balance", "Status", "Payment status", "Against invoice"],
+      ...docs.map((d) => [
+        d.documentType === "CREDIT_NOTE" ? "Credit note" : "Tax invoice", d.invoiceNo, d.invoiceDate,
+        d.customerSnapshot?.businessName || d.customerSnapshot?.name, d.customerSnapshot?.gstin,
+        rupees(d.taxablePaise), rupees(d.cgstPaise), rupees(d.sgstPaise), rupees(d.igstPaise),
+        rupees(d.grandTotalPaise), rupees(d.amountPaidPaise), rupees(d.balanceDuePaise),
+        d.status, d.paymentStatus, originals.get(String(d.originalInvoiceId)) || "",
+      ]),
+    ], [16, 18, 14, 28, 16, 16, 12, 12, 12, 16, 16, 16, 12, 16, 18]);
+  }
+
+  if (kind === "payments" || kind === "all") {
+    const docs = await PlatformPayment.find({ createdAt: { $gte: r.fromAt, $lt: r.toAt } }).sort({ createdAt: 1 }).lean();
+    const names = await merchantNames(docs.map((d) => d.merchantId));
+    const ist = (d) => d ? new Date(new Date(d).getTime() + 5.5 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19) : "";
+    addSheet("Payments", [
+      ["Reference", "Created (IST)", "Captured (IST)", "Shop", "Purpose", "Gateway", "Method", "Amount (INR)", "Refunded", "Status", "Note"],
+      ...docs.map((d) => [
+        d.paymentRef, ist(d.createdAt), ist(d.capturedAt), names.get(String(d.merchantId))?.name,
+        d.purpose, d.gateway, d.method, rupees(d.amountPaise), rupees(d.refundedPaise),
+        d.status, d.failureReason || d.reviewReason || d.reference || "",
+      ]),
+    ], [20, 22, 22, 28, 16, 14, 12, 16, 16, 12, 30]);
+  }
+
+  if (workbook.SheetNames.length === 0) throw new BillingError(400, "Export 'summary', 'invoices', 'payments' or 'all'");
+  return XLSX.write(workbook, { bookType: "xlsx", type: "buffer", cellStyles: true });
+}
+
+module.exports = { range, recurring, overview, listInvoices, invoiceDetail, transactions, reconciliation, merchantBilling, exportCsv, exportWorkbook, TIMEZONE };

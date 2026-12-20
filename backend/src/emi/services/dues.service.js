@@ -5,7 +5,6 @@ const { computeMdr, GATEWAY_METHODS } = require("../domain/mdr");
 const { ACC, dr, cr, journal, accountForMethod } = require("../domain/ledger");
 const { fmt, sum } = require("../domain/money");
 const { AppError, withTxn, nextSeq, pad, saveJournals, audit, today, scoped } = require("../utils/helpers");
-const { resolveSettings } = require("./settings.service");
 const bridge = require("./bridge.service");
 
 // Pay-later (udhaar) sales: money that comes in after the sale, against the
@@ -18,8 +17,7 @@ const isOverdue = (invoice, day = today()) => OPEN.includes(invoice.status) && i
 
 /**
  * Take a payment against a pay-later invoice. The balance is reduced with a
- * guarded update, so two cashiers can't both collect the last rupee. Cash on
- * one invoice stays under the Income Tax 269ST limit across all its payments.
+ * guarded update, so two cashiers can't both collect the last rupee.
  */
 async function collectDue(req, invoiceId, { method, amount, txnRef }, idempotencyKey) {
   const tenantId = req.emi.tenantId;
@@ -31,17 +29,6 @@ async function collectDue(req, invoiceId, { method, amount, txnRef }, idempotenc
   if (!found) throw new AppError(404, "Invoice nahi mila");
   if (!OPEN.includes(found.status)) throw new AppError(409, `Invoice ${found.status === "PAID" ? "poora paid" : found.status} hai; is par baaki payment nahi le sakte`);
   if (amount > found.balanceDue) throw new AppError(422, `Sirf ${fmt(found.balanceDue)} baaki hai`);
-
-  const settings = await resolveSettings(tenantId, found.storeId);
-  if (method === "CASH") {
-    const cashSoFar = await Payment.aggregate([
-      { $match: { tenantId, invoiceId: found._id, method: "CASH", status: { $ne: "REVERSED" } } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
-    if ((cashSoFar[0]?.total || 0) + amount >= settings.cashLimitPerTxn) {
-      throw new AppError(422, `Ek invoice par kul cash ${fmt(settings.cashLimitPerTxn)} se kam hi le sakte hain (Income Tax 269ST)`);
-    }
-  }
 
   try {
     return await withTxn(async (session) => {

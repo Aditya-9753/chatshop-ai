@@ -8,10 +8,29 @@ import analyticsService from "../services/analytics.service";
 import { FEATURES } from "../config/features";
 import BusinessSummary from "../features/reports/BusinessSummary";
 import { Button, Card, CardBody, CardHeader, ChannelBadge, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, Tabs } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { ChannelSplit, ChartCard, seriesStats } from "../components/charts/Charts";
 import { formatCurrency, formatCurrencyCompact, formatDuration, formatNumber, percentChange } from "../utils/format";
 
 const DAY_MS = 86400000;
+
+async function downloadExcelReport(range) {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+  const params = new URLSearchParams({
+    start: range.start.toISOString(),
+    end: range.end.toISOString(),
+    tz,
+  });
+  const blob = await api.get(`/analytics/export?${params}`, { responseType: "blob" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `business-report-${toInput(range.start)}-to-${toInput(new Date(range.end.getTime() - 1))}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 const startOfDay = (date) => {
   const d = new Date(date);
@@ -53,64 +72,6 @@ function rangeFor(preset, custom) {
   return { start: new Date(end.getTime() - Number(preset) * DAY_MS), end };
 }
 
-// Download the report as CSV: headline numbers, then one row per day
-function exportReport(report, range, business) {
-  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const day = (d) => d.toISOString().slice(0, 10);
-  const last = new Date(range.end.getTime() - 1);
-  const k = report.kpis;
-  const b = business;
-  const lines = FEATURES.inbox
-    ? [
-        ["Converzi report", `${day(range.start)} to ${day(last)}`],
-        [],
-        ["Metric", "This period", "Previous period"],
-        ["Revenue", k.revenue.current, k.revenue.previous],
-        ["Orders", k.orders.current, k.orders.previous],
-        ["Average order", Math.round(k.averageOrderValue.current), Math.round(k.averageOrderValue.previous)],
-        ["New customers", k.newCustomers.current, k.newCustomers.previous],
-        ["Messages received", k.messagesReceived.current, k.messagesReceived.previous],
-        ["Messages sent", k.messagesSent.current, k.messagesSent.previous],
-        ["Median response (min)", k.responseTimeMinutes.current ?? "", k.responseTimeMinutes.previous ?? ""],
-        [],
-        ["Date", "Revenue", "Orders", "Messages received", "Messages sent", "New customers"],
-        ...report.series.map((d) => [d.date, d.revenue, d.orders, d.messagesIn, d.messagesOut, d.newCustomers]),
-      ]
-    : [
-        ["Converzi report", `${day(range.start)} to ${day(last)}`],
-        [],
-        ...(b
-          ? [
-              ["Business", "Amount (₹)"],
-              ["Total sales (cash + udhaar)", b.sales.total],
-              ["Received", b.sales.received],
-              ["On udhaar", b.sales.onUdhaar],
-              ["Bills", b.sales.bills],
-              ["Gross profit (before expenses)", b.profit.grossProfit ?? "no cost prices"],
-              ["Margin %", b.profit.marginPct ?? ""],
-              ["Sales counted for profit %", b.profit.coveragePct],
-              ["Customers owe you (today)", b.udhaar.total],
-              ["You owe suppliers (today)", b.payable.total],
-              ["Stock value at cost (today)", b.stock.value],
-              [],
-            ]
-          : []),
-        ["Metric", "This period", "Previous period"],
-        ["Paid sales", k.revenue.current, k.revenue.previous],
-        ["Bills", k.orders.current, k.orders.previous],
-        ["Average bill", Math.round(k.averageOrderValue.current), Math.round(k.averageOrderValue.previous)],
-        ["New customers", k.newCustomers.current, k.newCustomers.previous],
-        [],
-        ["Date", "Paid sales", "Bills", "New customers"],
-        ...report.series.map((d) => [d.date, d.revenue, d.orders, d.newCustomers]),
-      ];
-  const blob = new Blob([lines.map((row) => row.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `report-${day(range.start)}-to-${day(last)}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
 
 function RankedList({ rows, empty, render }) {
   if (!rows.length) return <p className="py-6 text-center text-caption text-fg-muted">{empty}</p>;
@@ -136,10 +97,12 @@ function RankedList({ rows, empty, render }) {
 }
 
 const Analytics = () => {
+  const toast = useToast();
   const [preset, setPreset] = useState("30");
   const [custom, setCustom] = useState({ from: toInput(Date.now() - 30 * DAY_MS), to: toInput(Date.now()) });
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState(null);
   const [channels, setChannels] = useState(null);
   const [business, setBusiness] = useState(null);
@@ -207,8 +170,24 @@ const Analytics = () => {
         title="Reports"
         description={FEATURES.inbox ? "Sales and conversations for any period, compared with the period before." : "Sales, profit and money owed for any period."}
         actions={
-          <Button variant="secondary" icon={Download} disabled={!report || !range} onClick={() => exportReport(report, range, business)}>
-            Export
+          <Button
+            variant="secondary"
+            icon={Download}
+            loading={exporting}
+            disabled={!report || !range || exporting}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                await downloadExcelReport(range);
+                toast.success("Excel report downloaded");
+              } catch (err) {
+                toast.error(err.message || "Couldn't download Excel report");
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            {exporting ? "Preparing…" : "Export Excel"}
           </Button>
         }
       />

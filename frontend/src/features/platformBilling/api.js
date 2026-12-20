@@ -58,6 +58,17 @@ export const platformAdminApi = {
     link.click();
     URL.revokeObjectURL(url);
   },
+  async exportExcel(kind, params) {
+    const blob = await api.get(`/admin/revenue/export-xlsx/${kind}${query(params)}`, { responseType: "blob" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `platform-${kind}-${params?.from || ""}-${params?.to || ""}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
 };
 
 export const INTERVAL_LABELS = { MONTHLY: "/month", YEARLY: "/year", ONE_TIME: " once" };
