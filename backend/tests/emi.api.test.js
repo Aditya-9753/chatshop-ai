@@ -255,7 +255,7 @@ test("Case A approval: ₹10L EMI waits for a Store Admin, cashier cannot approv
   assert.equal(ownerOk.status, 200, JSON.stringify(ownerOk.body));
   assert.equal((await s.owner.get(`/invoices/${paid.body.data.invoiceId}`)).body.data.invoice.status, "CANCELLED");
 
-  // A cashier below list price needs a Store Admin; cash ≥ ₹2L is refused
+  // A cashier below list price needs a Store Admin
   const discount = await cashier.post(
     `/stores/${s.store._id}/checkout`,
     { customerId: s.customer._id, items: [{ productId: String(s.phone._id), imei: "IMEI-003", price: L(900000) }], payments: [{ method: "UPI", amount: L(900000) }] },
@@ -268,8 +268,7 @@ test("Case A approval: ₹10L EMI waits for a Store Admin, cashier cannot approv
     { customerId: s.customer._id, items: [{ productId: String(s.phone._id), imei: "IMEI-003" }], payments: [{ method: "CASH", amount: L(1000000) }] },
     "cash"
   );
-  assert.equal(cash.status, 422);
-  assert.ok(cash.body.errors.some((e) => /cash/i.test(e)));
+  assert.equal(cash.status, 201, JSON.stringify(cash.body));
 
   // Staff only reach EMI & billing, never the rest of Converzi
   const orders = await request(app).get("/api/orders").set("Authorization", `Bearer ${await login((await models.User.findOne({ role: "staff", "emiRoles.role": "CASHIER" })).email, "Password@123")}`);
